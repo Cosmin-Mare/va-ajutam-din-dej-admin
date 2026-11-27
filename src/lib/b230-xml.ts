@@ -45,9 +45,10 @@ export function buildB230Xml(input: B230BuildInput): string {
     const nume = xmlText(row.nume, 75);
     const prenume = xmlText(row.prenume, 75);
     const valabilitate = row.durationYears === "1" ? "1" : "2";
+    const acord = row.consentAnafShare === true ? "1" : "0";
     return (
       `<declaratie230 cif_c="${attr(row.cnp)}" nr_poz="${attr(nrPoz)}" nume_c="${attr(nume)}" prenume_c="${attr(prenume)}">` +
-      `<bursa_entit bifa_entitate="1" den_entitate="${attr(den)}" cif_entitate="${attr(cui)}" cont_entitate="${attr(iban)}" acord="1" valabilitate_distribuire="${valabilitate}"/>` +
+      `<bursa_entit bifa_entitate="1" den_entitate="${attr(den)}" cif_entitate="${attr(cui)}" cont_entitate="${attr(iban)}" acord="${acord}" valabilitate_distribuire="${valabilitate}"/>` +
       `</declaratie230>`
     );
   });
