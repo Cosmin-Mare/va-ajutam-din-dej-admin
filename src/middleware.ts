@@ -1,14 +1,22 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { SESSION_COOKIE, verifySessionValue } from '@/lib/session';
 
-export function middleware(request: NextRequest) {
-    const adminSession = request.cookies.get('admin_session')?.value;
-    console.log(request.nextUrl.pathname);
-    if (adminSession !== 'true' && request.nextUrl.pathname !== '/api/auth') {
-        return NextResponse.redirect(new URL('/login', request.url));
+export async function middleware(request: NextRequest) {
+    const { pathname } = request.nextUrl;
+    if (pathname === '/api/auth') {
+        return NextResponse.next();
     }
 
-    return NextResponse.next();
+    const valid = await verifySessionValue(request.cookies.get(SESSION_COOKIE)?.value);
+    if (valid) {
+        return NextResponse.next();
+    }
+
+    if (pathname.startsWith('/api/')) {
+        return NextResponse.json({ message: 'Neautorizat' }, { status: 401 });
+    }
+    return NextResponse.redirect(new URL('/login', request.url));
 }
 
 export const config = {
