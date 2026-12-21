@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import EditorFrame, { type EditorSaveState } from "@/components/EditorFrame";
 import AdminLayout from "@/components/AdminLayout";
 import EntityImageEditor from "@/components/EntityImageEditor";
 import form from "@/styles/form.module.css";
@@ -15,10 +16,6 @@ interface Project {
   type: string;
   thumbnailUrl?: string;
   galleryUrls?: string[];
-}
-
-function formatSavedTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function EditProject() {
@@ -116,41 +113,10 @@ export default function EditProject() {
     }
   };
 
-  const statusLine = (() => {
-    if (status === "saving") {
-      return <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaving}`}>Se salvează…</span>;
-    }
-    if (status === "error") {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusError}`}>
-          {errorMessage}
-          <button type="button" className={pe.retryBtn} onClick={() => retry()}>
-            Reîncearcă
-          </button>
-        </span>
-      );
-    }
-    if (status === "saved" && lastSavedAt != null) {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaved}`}>
-          Salvat la {formatSavedTime(lastSavedAt)}
-        </span>
-      );
-    }
-    if (dirty) {
-      return (
-        <span className={pe.toolbarStatus}>
-          Modificări nesalvate — se salvează automat după ce încetezi să tastezi.
-        </span>
-      );
-    }
-    return <span className={pe.toolbarStatus}>Totul e salvat.</span>;
-  })();
-
   if (isLoading) {
     return (
       <AdminLayout title="Proiect">
-        <div className={form.loading}>Se încarcă…</div>
+        <div className={form.loading} role="status">Se încarcă…</div>
       </AdminLayout>
     );
   }
@@ -159,7 +125,8 @@ export default function EditProject() {
     return (
       <AdminLayout title="Proiect">
         <div className={form.errorPage} role="alert">
-          {loadError}
+          <p>{loadError}</p>
+          <Link href="/#projects">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
@@ -169,110 +136,77 @@ export default function EditProject() {
     return (
       <AdminLayout title="Proiect">
         <div className={form.errorPage} role="alert">
-          Proiect inexistent.
+          <p>Proiect inexistent.</p>
+          <Link href="/#projects">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
   }
 
-  const saveDisabled = manualBusy || status === "saving" || (!dirty && status !== "error");
+  const save: EditorSaveState = { dirty, status, errorMessage, lastSavedAt, retry, manualBusy };
 
   return (
-    <AdminLayout title="Editare proiect">
-      <div className={pe.pageWrap}>
-        <div className={pe.toolbar} role="region" aria-label="Salvare">
-          {statusLine}
-          <div className={pe.toolbarActions}>
-            <Link href="/" className={pe.linkQuiet}>
-              ← Listă
-            </Link>
-            <Link href="/project/create" className={pe.linkQuiet}>
-              + Proiect nou
-            </Link>
-            <button
-              type="submit"
-              form="vad-project-form"
-              className={pe.saveNowBtn}
-              disabled={saveDisabled}
-            >
-              {manualBusy || status === "saving" ? "Se salvează…" : "Salvează acum"}
-            </button>
-          </div>
-        </div>
-
-        <h1 className={pe.heroTitle} style={{ marginBottom: "1rem" }}>
-          Editare proiect
-          <span
-            style={{
-              fontWeight: 500,
-              fontSize: "0.85rem",
-              color: "var(--vad-muted)",
-              marginLeft: "0.5rem",
-            }}
-          >
-            #{numericId}
-          </span>
-        </h1>
-
-        <div className={pe.layoutGrid}>
-          <form
-            id="vad-project-form"
-            className={pe.formCard}
-            onSubmit={(e) => void onManualSave(e)}
-          >
-            <div className={form.form}>
-              <div className={form.formGroup}>
-                <label htmlFor="title">Titlu</label>
-                <input
-                  type="text"
-                  id="title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Titlul proiectului"
-                  autoComplete="off"
-                />
-                <span className={pe.fieldHint}>Poți completa treptat; salvarea e automată.</span>
-              </div>
-              <div className={form.formGroup}>
-                <label htmlFor="content">Descriere / conținut</label>
-                <textarea
-                  id="content"
-                  className={pe.contentTextarea}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Descrierea proiectului…"
-                />
-              </div>
-              <div className={form.formGroup}>
-                <label htmlFor="type">Tip (ex. social, educație, p)</label>
-                <input
-                  type="text"
-                  id="type"
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  placeholder="p"
-                />
-                <span className={pe.fieldHint}>
-                  Folosit la filtrare pe site; lasă „p” dacă nu ai un cod dedicat.
-                </span>
-              </div>
+    <AdminLayout title={title.trim() || "Proiect"}>
+      <EditorFrame
+        section={{ label: "Proiecte", href: "/#projects" }}
+        kind="Proiect"
+        id={numericId}
+        title={title}
+        untitled="Proiect fără titlu"
+        formId="vad-project-form"
+        save={save}
+        newLinks={[{ href: "/project/create", label: "un proiect nou" }]}
+        asideLabel="Imagini"
+        aside={
+          <EntityImageEditor
+            entity="project"
+            id={numericId}
+            thumbnailUrl={project.thumbnailUrl}
+            galleryUrls={project.galleryUrls}
+            onUpdate={refetchProject}
+          />
+        }
+      >
+        <form id="vad-project-form" onSubmit={(e) => void onManualSave(e)}>
+          <div className={form.form}>
+            <div className={form.formGroup}>
+              <label htmlFor="title">Titlu</label>
+              <input
+                type="text"
+                id="title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Titlul proiectului"
+                autoComplete="off"
+              />
             </div>
-          </form>
-
-          <aside className={pe.sideCard} aria-label="Imagini">
-            <p className={pe.sideCardHint}>
-              Coperta și galeria se încarcă aici. Textul din stânga are salvare automată.
-            </p>
-            <EntityImageEditor
-              entity="project"
-              id={numericId}
-              thumbnailUrl={project.thumbnailUrl}
-              galleryUrls={project.galleryUrls}
-              onUpdate={refetchProject}
-            />
-          </aside>
-        </div>
-      </div>
+            <div className={form.formGroup}>
+              <label htmlFor="content">Descriere</label>
+              <textarea
+                id="content"
+                className={pe.contentTextarea}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Descrierea proiectului…"
+              />
+            </div>
+            <div className={form.formGroup}>
+              <label htmlFor="type">Tip</label>
+              <input
+                type="text"
+                id="type"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                placeholder="p"
+                style={{ maxWidth: "16rem" }}
+              />
+              <span className={pe.fieldHint}>
+                Folosit la filtrare pe site (ex. social, educație). Lasă „p” dacă nu ai un cod dedicat.
+              </span>
+            </div>
+          </div>
+        </form>
+      </EditorFrame>
     </AdminLayout>
   );
 }

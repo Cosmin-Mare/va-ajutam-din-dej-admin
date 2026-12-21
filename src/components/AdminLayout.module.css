@@ -1,77 +1,225 @@
-.layout {
+.shell {
+  /* Where sticky page bars should stick: under the mobile bar, or at the top on desktop. */
+  --sticky-top: var(--topbar-h);
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
   background: var(--vad-canvas);
 }
 
-.topBar {
+.skipLink {
+  position: absolute;
+  left: -9999px;
+  top: 0.5rem;
+  z-index: 300;
+  padding: 0.5rem 1rem;
   background: var(--vad-surface);
-  border-bottom: 1px solid var(--vad-border);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
+  color: var(--vad-primary-ink) !important;
+  font-weight: 600;
+  border-radius: var(--vad-radius);
+  box-shadow: var(--vad-shadow-pop);
+}
+
+.skipLink:focus {
+  left: 0.5rem;
+}
+
+/* ---------- Mobile bar ---------- */
+
+.mobileBar {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 60;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.6rem;
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--vad-rail);
+  color: #fff;
 }
 
-.topBarInner {
-  max-width: var(--max-content);
-  margin: 0 auto;
-  padding: 0.85rem 1.25rem 0.35rem;
+.menuBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: none;
+  border-radius: var(--vad-radius);
+  background: transparent;
+  color: #fff;
+}
+
+.menuBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.menuBtn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 0;
+}
+
+.mobileBrand {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+  color: #fff !important;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(31, 26, 34, 0.45);
+  animation: fadeIn 0.18s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 80;
+  width: min(85vw, var(--sidebar-w));
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 0;
+  gap: 2rem;
+  padding: 1.6rem 0.85rem 1.1rem;
+  overflow-y: auto;
+  background: var(--vad-rail);
+  background-image: linear-gradient(180deg, var(--vad-rail) 0%, var(--vad-rail-deep) 100%);
+  color: #fff;
+  transform: translateX(-100%);
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.topRow {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 1rem;
-  flex-wrap: wrap;
-  width: 100%;
-  padding-bottom: 0.45rem;
+.sidebarOpen {
+  transform: none;
+  box-shadow: var(--vad-shadow-pop);
 }
 
-.topBarLeft {
-  display: flex;
+.brand {
+  padding: 0 0.75rem;
+}
+
+.brandName {
+  display: block;
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 1.7rem;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  color: #fff !important;
+}
+
+.brandName:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+.brandSub {
+  margin-top: 0.55rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.sidebarFoot {
+  margin-top: auto;
+  padding: 0.85rem 0.75rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.sidebarFoot a {
+  display: inline-flex;
   align-items: center;
-  gap: 0.75rem 1.25rem;
-  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+.sidebarFoot a:hover {
+  color: #fff !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sidebarFoot a:focus-visible {
+  outline: 2px solid #fff;
+}
+
+/* ---------- Main ---------- */
+
+.main {
   min-width: 0;
 }
 
-.backLink {
-  font-weight: 500;
-  color: var(--vad-primary) !important;
-  white-space: nowrap;
+.main:focus {
+  outline: none;
 }
 
-.backLink:hover {
-  color: var(--vad-primary-hover) !important;
-}
-
-.breadcrumbTitle {
-  font-size: 0.9375rem;
-  color: var(--vad-muted);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 50vw;
-}
-
-.main {
-  flex: 1;
+.mainInner {
   max-width: var(--max-content);
-  width: 100%;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 2.5rem;
+  padding: 1.5rem 1rem 3rem;
 }
 
-@media (min-width: 640px) {
-  .main {
-    padding: 2rem 1.5rem 3rem;
+.mainWithBar .mainInner {
+  padding-bottom: 7rem;
+}
+
+@media (min-width: 40rem) {
+  .mainInner {
+    padding: 2rem 1.75rem 3.5rem;
   }
+}
+
+/* ---------- Desktop ---------- */
+
+@media (min-width: 64rem) {
+  .shell {
+    --sticky-top: 0px;
+  }
+
+  .mobileBar,
+  .scrim {
+    display: none;
+  }
+
+  .sidebar {
+    width: var(--sidebar-w);
+    transform: none;
+    transition: none;
+    box-shadow: none;
+  }
+
+  .main {
+    margin-left: var(--sidebar-w);
+  }
+
+  .mainInner {
+    padding: 2.5rem 2.5rem 4rem;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

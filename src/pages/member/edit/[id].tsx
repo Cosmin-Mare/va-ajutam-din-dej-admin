@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import EditorFrame, { type EditorSaveState } from "@/components/EditorFrame";
 import AdminLayout from "@/components/AdminLayout";
 import EntityImageEditor from "@/components/EntityImageEditor";
 import form from "@/styles/form.module.css";
@@ -15,10 +16,6 @@ interface Member {
   link: string;
   is_council: boolean;
   photoUrl?: string;
-}
-
-function formatSavedTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function EditMember() {
@@ -131,41 +128,10 @@ export default function EditMember() {
     }
   };
 
-  const statusLine = (() => {
-    if (saveStatus === "saving") {
-      return <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaving}`}>Se salvează…</span>;
-    }
-    if (saveStatus === "error") {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusError}`}>
-          {errorMessage}
-          <button type="button" className={pe.retryBtn} onClick={() => retry()}>
-            Reîncearcă
-          </button>
-        </span>
-      );
-    }
-    if (saveStatus === "saved" && lastSavedAt != null) {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaved}`}>
-          Salvat la {formatSavedTime(lastSavedAt)}
-        </span>
-      );
-    }
-    if (dirty) {
-      return (
-        <span className={pe.toolbarStatus}>
-          Modificări nesalvate — se salvează automat după ce încetezi să tastezi.
-        </span>
-      );
-    }
-    return <span className={pe.toolbarStatus}>Totul e salvat.</span>;
-  })();
-
   if (isLoading) {
     return (
       <AdminLayout title="Membru">
-        <div className={form.loading}>Se încarcă…</div>
+        <div className={form.loading} role="status">Se încarcă…</div>
       </AdminLayout>
     );
   }
@@ -174,7 +140,8 @@ export default function EditMember() {
     return (
       <AdminLayout title="Membru">
         <div className={form.errorPage} role="alert">
-          {loadError}
+          <p>{loadError}</p>
+          <Link href="/#members">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
@@ -184,119 +151,90 @@ export default function EditMember() {
     return (
       <AdminLayout title="Membru">
         <div className={form.errorPage} role="alert">
-          Membru inexistent.
+          <p>Membru inexistent.</p>
+          <Link href="/#members">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
   }
 
-  const saveDisabled =
-    manualBusy || saveStatus === "saving" || (!dirty && saveStatus !== "error");
+  const save: EditorSaveState = {
+    dirty,
+    status: saveStatus,
+    errorMessage,
+    lastSavedAt,
+    retry,
+    manualBusy,
+  };
 
   return (
-    <AdminLayout title="Editare membru">
-      <div className={pe.pageWrap}>
-        <div className={pe.toolbar} role="region" aria-label="Salvare">
-          {statusLine}
-          <div className={pe.toolbarActions}>
-            <Link href="/" className={pe.linkQuiet}>
-              ← Listă
-            </Link>
-            <Link href="/member/create" className={pe.linkQuiet}>
-              + Membru nou
-            </Link>
-            <button
-              type="submit"
-              form="vad-member-form"
-              className={pe.saveNowBtn}
-              disabled={saveDisabled}
-            >
-              {manualBusy || saveStatus === "saving" ? "Se salvează…" : "Salvează acum"}
-            </button>
-          </div>
-        </div>
-
-        <h1 className={pe.heroTitle} style={{ marginBottom: "1rem" }}>
-          Editare membru
-          <span
-            style={{
-              fontWeight: 500,
-              fontSize: "0.85rem",
-              color: "var(--vad-muted)",
-              marginLeft: "0.5rem",
-            }}
-          >
-            #{numericId}
-          </span>
-        </h1>
-
-        <div className={pe.layoutGrid}>
-          <form
-            id="vad-member-form"
-            className={pe.formCard}
-            onSubmit={(e) => void onManualSave(e)}
-          >
-            <div className={form.form}>
-              <div className={form.formGroup}>
-                <label htmlFor="name">Nume</label>
-                <input
-                  type="text"
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Numele afișat pe site"
-                  autoComplete="off"
-                />
-                <span className={pe.fieldHint}>Poți completa ulterior; salvarea e automată.</span>
-              </div>
-              <div className={form.formGroup}>
-                <label htmlFor="status">Rol / statut</label>
-                <input
-                  type="text"
-                  id="status"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  placeholder="ex. voluntar, coordonator…"
-                />
-              </div>
-              <div className={form.formGroup}>
-                <label className={form.checkboxLabel} htmlFor="is_council">
-                  <input
-                    type="checkbox"
-                    id="is_council"
-                    checked={isCouncil}
-                    onChange={(e) => setIsCouncil(e.target.checked)}
-                  />
-                  Membru al consiliului
-                </label>
-              </div>
-              <div className={form.formGroup}>
-                <label htmlFor="link">Link Facebook (opțional)</label>
-                <input
-                  type="url"
-                  id="link"
-                  value={link}
-                  onChange={(e) => setLink(e.target.value)}
-                  placeholder="https://www.facebook.com/…"
-                />
-              </div>
+    <AdminLayout title={name.trim() || "Membru"}>
+      <EditorFrame
+        section={{ label: "Membri", href: "/#members" }}
+        kind="Membru"
+        id={numericId}
+        title={name}
+        untitled="Membru fără nume"
+        formId="vad-member-form"
+        save={save}
+        newLinks={[{ href: "/member/create", label: "un membru nou" }]}
+        asideLabel="Fotografie"
+        aside={
+          <EntityImageEditor
+            entity="member"
+            id={numericId}
+            photoUrl={member.photoUrl}
+            onUpdate={refetchMember}
+          />
+        }
+      >
+        <form id="vad-member-form" onSubmit={(e) => void onManualSave(e)}>
+          <div className={form.form}>
+            <div className={form.formGroup}>
+              <label htmlFor="name">Nume</label>
+              <input
+                type="text"
+                id="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Numele afișat pe site"
+                autoComplete="off"
+              />
             </div>
-          </form>
-
-          <aside className={pe.sideCard} aria-label="Fotografie">
-            <p className={pe.sideCardHint}>
-              Poza de profil se încarcă aici. Textul din stânga are salvare automată după ce încetezi
-              să tastezi.
-            </p>
-            <EntityImageEditor
-              entity="member"
-              id={numericId}
-              photoUrl={member.photoUrl}
-              onUpdate={refetchMember}
-            />
-          </aside>
-        </div>
-      </div>
+            <div className={form.formGroup}>
+              <label htmlFor="status">Rol în asociație</label>
+              <input
+                type="text"
+                id="status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                placeholder="ex. voluntar, coordonator…"
+              />
+            </div>
+            <div className={form.formGroup}>
+              <label className={form.checkboxLabel} htmlFor="is_council">
+                <input
+                  type="checkbox"
+                  id="is_council"
+                  checked={isCouncil}
+                  onChange={(e) => setIsCouncil(e.target.checked)}
+                />
+                Face parte din consiliu
+              </label>
+            </div>
+            <div className={form.formGroup}>
+              <label htmlFor="link">Link Facebook (opțional)</label>
+              <input
+                type="url"
+                id="link"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder="https://www.facebook.com/…"
+              />
+            </div>
+          </div>
+        </form>
+      </EditorFrame>
     </AdminLayout>
   );
 }

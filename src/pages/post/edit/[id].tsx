@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import EditorFrame, { type EditorSaveState } from "@/components/EditorFrame";
 import AdminLayout from "@/components/AdminLayout";
 import EntityImageEditor from "@/components/EntityImageEditor";
 import form from "@/styles/form.module.css";
@@ -16,10 +17,6 @@ interface Post {
   date: string;
   thumbnailUrl?: string;
   galleryUrls?: string[];
-}
-
-function formatSavedTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function EditPost() {
@@ -113,41 +110,10 @@ export default function EditPost() {
     }
   };
 
-  const statusLine = (() => {
-    if (status === "saving") {
-      return <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaving}`}>Se salvează…</span>;
-    }
-    if (status === "error") {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusError}`}>
-          {errorMessage}
-          <button type="button" className={pe.retryBtn} onClick={() => retry()}>
-            Reîncearcă
-          </button>
-        </span>
-      );
-    }
-    if (status === "saved" && lastSavedAt != null) {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaved}`}>
-          Salvat la {formatSavedTime(lastSavedAt)}
-        </span>
-      );
-    }
-    if (dirty) {
-      return (
-        <span className={pe.toolbarStatus}>
-          Modificări nesalvate — se salvează automat după ce încetezi să tastezi.
-        </span>
-      );
-    }
-    return <span className={pe.toolbarStatus}>Totul e salvat.</span>;
-  })();
-
   if (isLoading) {
     return (
       <AdminLayout title="Postare">
-        <div className={form.loading}>Se încarcă…</div>
+        <div className={form.loading} role="status">Se încarcă…</div>
       </AdminLayout>
     );
   }
@@ -156,7 +122,8 @@ export default function EditPost() {
     return (
       <AdminLayout title="Postare">
         <div className={form.errorPage} role="alert">
-          {loadError}
+          <p>{loadError}</p>
+          <Link href="/#posts">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
@@ -166,72 +133,65 @@ export default function EditPost() {
     return (
       <AdminLayout title="Postare">
         <div className={form.errorPage} role="alert">
-          Postare inexistentă.
+          <p>Postare inexistentă.</p>
+          <Link href="/#posts">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
   }
 
-  const saveDisabled = manualBusy || status === "saving" || (!dirty && status !== "error");
+  const save: EditorSaveState = { dirty, status, errorMessage, lastSavedAt, retry, manualBusy };
 
   return (
-    <AdminLayout title="Editare postare">
-      <div className={pe.pageWrap}>
-        <div className={pe.toolbar} role="region" aria-label="Salvare">
-          {statusLine}
-          <div className={pe.toolbarActions}>
-            <Link href="/" className={pe.linkQuiet}>
-              ← Listă
-            </Link>
-            <Link href="/post/create" className={pe.linkQuiet}>
-              + Postare nouă
-            </Link>
-            <button
-              type="submit"
-              form="vad-post-form"
-              className={pe.saveNowBtn}
-              disabled={saveDisabled}
-            >
-              {manualBusy || status === "saving" ? "Se salvează…" : "Salvează acum"}
-            </button>
-          </div>
-        </div>
-
-        <h1 className={pe.heroTitle} style={{ marginBottom: "1rem" }}>
-          Editare postare
-          <span style={{ fontWeight: 500, fontSize: "0.85rem", color: "var(--vad-muted)", marginLeft: "0.5rem" }}>
-            #{numericId}
-          </span>
-        </h1>
-
-        <div className={pe.layoutGrid}>
-          <form
-            id="vad-post-form"
-            className={pe.formCard}
-            onSubmit={(e) => void onManualSave(e)}
-          >
-            <div className={form.form}>
+    <AdminLayout title={title.trim() || "Postare"}>
+      <EditorFrame
+        section={{ label: "Noutăți", href: "/#posts" }}
+        kind="Postare"
+        id={numericId}
+        title={title}
+        untitled="Postare fără titlu"
+        formId="vad-post-form"
+        save={save}
+        newLinks={[{ href: "/post/create", label: "o postare nouă" }]}
+        asideLabel="Imagini"
+        aside={
+          <EntityImageEditor
+            entity="post"
+            id={numericId}
+            thumbnailUrl={post.thumbnailUrl}
+            galleryUrls={post.galleryUrls}
+            onUpdate={refetchPost}
+          />
+        }
+      >
+        <form id="vad-post-form" onSubmit={(e) => void onManualSave(e)}>
+          <div className={form.form}>
+            <div className={form.formGroup}>
+              <label htmlFor="title">Titlu</label>
+              <input
+                type="text"
+                id="title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Titlul afișat pe site"
+                autoComplete="off"
+              />
+            </div>
+            <div className={form.formGroup}>
+              <label htmlFor="content">Conținut</label>
+              <textarea
+                id="content"
+                className={pe.contentTextarea}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Textul noutății…"
+              />
+            </div>
+            <div className={pe.fieldRow}>
               <div className={form.formGroup}>
-                <label htmlFor="title">Titlu</label>
-                <input
-                  type="text"
-                  id="title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Titlul afișat pe site"
-                  autoComplete="off"
-                />
-                <span className={pe.fieldHint}>Poți lăsa temporar gol; completează înainte de publicare.</span>
-              </div>
-              <div className={form.formGroup}>
-                <label htmlFor="content">Conținut</label>
-                <textarea
-                  id="content"
-                  className={pe.contentTextarea}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Textul noutății…"
-                />
+                <label htmlFor="date">Data publicării</label>
+                <input type="date" id="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+                <span className={pe.fieldHint}>Noutățile sunt ordonate după această dată.</span>
               </div>
               <div className={form.formGroup}>
                 <label htmlFor="link">Link Facebook (opțional)</label>
@@ -243,29 +203,10 @@ export default function EditPost() {
                   placeholder="https://www.facebook.com/…"
                 />
               </div>
-              <div className={form.formGroup}>
-                <label htmlFor="date">Data publicării</label>
-                <input type="date" id="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-                <span className={pe.fieldHint}>Folosită pentru ordinea noutăților pe site.</span>
-              </div>
             </div>
-          </form>
-
-          <aside className={pe.sideCard} aria-label="Imagini">
-            <p className={pe.sideCardHint}>
-              Coperta și galeria se încarcă aici. După încărcare, modificările apar pe site; textul
-              de mai sus are salvare automată.
-            </p>
-            <EntityImageEditor
-              entity="post"
-              id={numericId}
-              thumbnailUrl={post.thumbnailUrl}
-              galleryUrls={post.galleryUrls}
-              onUpdate={refetchPost}
-            />
-          </aside>
-        </div>
-      </div>
+          </div>
+        </form>
+      </EditorFrame>
     </AdminLayout>
   );
 }

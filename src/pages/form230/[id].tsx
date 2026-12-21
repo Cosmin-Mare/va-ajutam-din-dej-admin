@@ -8,6 +8,8 @@ import {
   type Form230Duration,
   type Form230Status,
 } from "@/lib/form230-config";
+import Icon from "@/components/Icon";
+import ui from "@/styles/ui.module.css";
 import styles from "./form230.module.css";
 
 type Detail = {
@@ -98,152 +100,196 @@ export default function Form230DetailPage() {
     }
   };
 
-  const set = (patch: Partial<Detail>) => setRow((r) => (r ? { ...r, ...patch } : r));
+  const set = (patch: Partial<Detail>) => {
+    setSaved(false);
+    setRow((r) => (r ? { ...r, ...patch } : r));
+  };
+
+  const text = (key: keyof Detail, label: string, opts?: { mono?: boolean; maxLength?: number; type?: string; wide?: boolean }) => (
+    <div className={`${ui.field} ${opts?.wide ? styles.full : ""}`}>
+      <label htmlFor={`f-${key}`} className={ui.label}>
+        {label}
+      </label>
+      <input
+        id={`f-${key}`}
+        type={opts?.type ?? "text"}
+        className={`${ui.input} ${opts?.mono ? ui.mono : ""}`}
+        value={String(row?.[key] ?? "")}
+        maxLength={opts?.maxLength}
+        onChange={(e) => set({ [key]: e.target.value } as Partial<Detail>)}
+      />
+    </div>
+  );
+
+  const fullName = row ? `${row.nume} ${row.prenume}`.trim() : "";
 
   return (
-    <AdminLayout title={row ? `${row.nume} ${row.prenume}` : "Formular 230"}>
-      <div className={styles.wrap}>
-        <p>
-          <Link href="/form230">← Toate formularele</Link>
-        </p>
-        {error ? <p className={styles.error}>{error}</p> : null}
-        {!row ? (
-          <p>Se încarcă…</p>
-        ) : (
-          <>
-            <div className={styles.grid}>
-              <div className={styles.field}>
-                <label htmlFor="nume">Nume</label>
-                <input id="nume" value={row.nume} onChange={(e) => set({ nume: e.target.value })} />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="prenume">Prenume</label>
-                <input
-                  id="prenume"
-                  value={row.prenume}
-                  onChange={(e) => set({ prenume: e.target.value })}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="initiala">Inițială</label>
-                <input
-                  id="initiala"
-                  value={row.initiala}
-                  onChange={(e) => set({ initiala: e.target.value })}
-                  maxLength={2}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="cnp">CNP</label>
-                <input
-                  id="cnp"
-                  className={styles.mono}
-                  value={row.cnp}
-                  onChange={(e) => set({ cnp: e.target.value })}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="email">Email</label>
-                <input id="email" value={row.email} onChange={(e) => set({ email: e.target.value })} />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="telefon">Telefon</label>
-                <input
-                  id="telefon"
-                  value={row.telefon}
-                  onChange={(e) => set({ telefon: e.target.value })}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="localitate">Localitate</label>
-                <input
-                  id="localitate"
-                  value={row.localitate}
-                  onChange={(e) => set({ localitate: e.target.value })}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="judet">Județ</label>
-                <input id="judet" value={row.judet} onChange={(e) => set({ judet: e.target.value })} />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="strada">Strada</label>
-                <input
-                  id="strada"
-                  value={row.strada}
-                  onChange={(e) => set({ strada: e.target.value })}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="numar">Număr</label>
-                <input id="numar" value={row.numar} onChange={(e) => set({ numar: e.target.value })} />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="duration">Durată</label>
-                <select
-                  id="duration"
-                  value={row.durationYears}
-                  onChange={(e) => set({ durationYears: e.target.value as Form230Duration })}
-                >
-                  <option value="1">1 an</option>
-                  <option value="2">2 ani</option>
-                </select>
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="st">Status</label>
-                <select
-                  id="st"
-                  value={row.status}
-                  onChange={(e) => set({ status: e.target.value as Form230Status })}
-                >
-                  {FORM230_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {FORM230_STATUS_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className={`${styles.field} ${styles.full}`}>
-                <label htmlFor="err">Notă eroare</label>
-                <input
-                  id="err"
-                  value={row.errorNote}
-                  onChange={(e) => set({ errorNote: e.target.value })}
-                />
-              </div>
-            </div>
-            <label className={styles.warn}>
-              <input
-                type="checkbox"
-                checked={row.consentAnafShare}
-                onChange={(e) => set({ consentAnafShare: e.target.checked })}
-              />{" "}
-              Acord comunicare date ANAF → asociație
-            </label>
-            <p className={styles.warn}>
-              Newsletter: {row.consentNewsletter ? "da" : "nu"} · An fiscal {row.taxYear} ·{" "}
-              {new Date(row.createdAt).toLocaleString("ro-RO")}
-            </p>
-            {row.signaturePng ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className={styles.sig} src={row.signaturePng} alt="Semnătură" />
-            ) : (
-              <p className={styles.error}>Lipsește semnătura.</p>
-            )}
-            <div className={styles.actions}>
-              <button type="button" className={styles.primaryButton} disabled={busy} onClick={() => void save()}>
-                {busy ? "Se salvează…" : "Salvează"}
-              </button>
-              {row.hasPdf ? (
-                <a className={styles.ghostButton} href={`/api/form230/pdf?id=${encodeURIComponent(row.id)}`}>
-                  Descarcă PDF
-                </a>
-              ) : null}
-            </div>
-            {saved ? <p className={styles.warn}>Salvat.</p> : null}
-          </>
-        )}
+    <AdminLayout title={fullName || "Formular 230"} activeNav="form230">
+      <div className={styles.detailBar}>
+        <Link href="/form230" className={styles.back}>
+          <Icon name="back" size={18} />
+          Toate formularele
+        </Link>
+        {row ? (
+          <div className={styles.detailBarRight}>
+            {saved ? (
+              <span className={styles.savedNote} role="status">
+                <Icon name="check" size={16} />
+                Salvat
+              </span>
+            ) : null}
+            {row.hasPdf ? (
+              <a
+                className={`${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`}
+                href={`/api/form230/pdf?id=${encodeURIComponent(row.id)}`}
+              >
+                <Icon name="download" size={16} />
+                PDF
+              </a>
+            ) : null}
+            <button
+              type="button"
+              className={`${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`}
+              disabled={busy}
+              onClick={() => void save()}
+            >
+              {busy ? <span className={ui.spinner} aria-hidden /> : null}
+              {busy ? "Se salvează…" : "Salvează modificările"}
+            </button>
+          </div>
+        ) : null}
       </div>
+
+      {error ? (
+        <div className={`${ui.banner} ${ui.bannerError} ${styles.message}`} role="alert">
+          {error}
+        </div>
+      ) : null}
+
+      {!row ? (
+        !error ? (
+          <p className={styles.stateCell} role="status">
+            <span className={ui.spinner} aria-hidden /> Se încarcă formularul…
+          </p>
+        ) : null
+      ) : (
+        <>
+          <header className={styles.detailHead}>
+            <h1 className={ui.pageTitle}>{fullName || "Fără nume"}</h1>
+            <div className={styles.detailMeta}>
+              <span className={`${styles.badge} ${styles[row.status]}`}>
+                {FORM230_STATUS_LABEL[row.status]}
+              </span>
+              <span>Anul fiscal {row.taxYear}</span>
+              <span>Primit {new Date(row.createdAt).toLocaleString("ro-RO", { dateStyle: "medium", timeStyle: "short" })}</span>
+              <span>Newsletter: {row.consentNewsletter ? "da" : "nu"}</span>
+            </div>
+          </header>
+
+          <div className={styles.detailGrid}>
+            <div className={styles.detailMain}>
+              <section className={`${ui.panel} ${styles.fieldset}`} aria-labelledby="sec-status">
+                <h2 id="sec-status" className={styles.fieldsetTitle}>
+                  Verificare
+                </h2>
+                <div className={styles.grid}>
+                  <div className={ui.field}>
+                    <label htmlFor="f-status" className={ui.label}>
+                      Status
+                    </label>
+                    <select
+                      id="f-status"
+                      className={ui.input}
+                      value={row.status}
+                      onChange={(e) => set({ status: e.target.value as Form230Status })}
+                    >
+                      {FORM230_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {FORM230_STATUS_LABEL[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className={ui.field}>
+                    <label htmlFor="f-duration" className={ui.label}>
+                      Durata redirecționării
+                    </label>
+                    <select
+                      id="f-duration"
+                      className={ui.input}
+                      value={row.durationYears}
+                      onChange={(e) => set({ durationYears: e.target.value as Form230Duration })}
+                    >
+                      <option value="1">1 an</option>
+                      <option value="2">2 ani</option>
+                    </select>
+                  </div>
+                  <div className={`${ui.field} ${styles.full}`}>
+                    <label htmlFor="f-errorNote" className={ui.label}>
+                      Notă eroare <span className={ui.labelOptional}>(apare în listă)</span>
+                    </label>
+                    <input
+                      id="f-errorNote"
+                      className={ui.input}
+                      value={row.errorNote}
+                      placeholder="ex. CNP invalid, adresă incompletă"
+                      onChange={(e) => set({ errorNote: e.target.value })}
+                    />
+                  </div>
+                  <label className={`${ui.check} ${styles.full}`}>
+                    <input
+                      type="checkbox"
+                      checked={row.consentAnafShare}
+                      onChange={(e) => set({ consentAnafShare: e.target.checked })}
+                    />
+                    Acord ca ANAF să comunice datele de identificare către asociație
+                  </label>
+                </div>
+              </section>
+
+              <section className={`${ui.panel} ${styles.fieldset}`} aria-labelledby="sec-person">
+                <h2 id="sec-person" className={styles.fieldsetTitle}>
+                  Contribuabil
+                </h2>
+                <div className={styles.grid}>
+                  {text("nume", "Nume")}
+                  {text("prenume", "Prenume")}
+                  {text("initiala", "Inițiala tatălui", { maxLength: 2 })}
+                  {text("cnp", "CNP", { mono: true })}
+                  {text("email", "Email", { type: "email" })}
+                  {text("telefon", "Telefon", { type: "tel" })}
+                </div>
+              </section>
+
+              <section className={`${ui.panel} ${styles.fieldset}`} aria-labelledby="sec-address">
+                <h2 id="sec-address" className={styles.fieldsetTitle}>
+                  Adresă
+                </h2>
+                <div className={styles.grid}>
+                  {text("strada", "Strada")}
+                  {text("numar", "Număr")}
+                  {text("localitate", "Localitate")}
+                  {text("judet", "Județ")}
+                </div>
+              </section>
+            </div>
+
+            <aside className={`${ui.panel} ${styles.fieldset} ${styles.sigPanel}`} aria-labelledby="sec-sig">
+              <h2 id="sec-sig" className={styles.fieldsetTitle}>
+                Semnătură
+              </h2>
+              {row.signaturePng ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.sig} src={row.signaturePng} alt="Semnătura contribuabilului" />
+              ) : (
+                <p className={`${ui.banner} ${ui.bannerError}`}>
+                  Lipsește semnătura. Fără ea formularul nu poate fi depus la ANAF.
+                </p>
+              )}
+            </aside>
+          </div>
+        </>
+      )}
     </AdminLayout>
   );
 }

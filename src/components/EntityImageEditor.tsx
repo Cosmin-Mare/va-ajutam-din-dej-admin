@@ -1,6 +1,7 @@
 import { useState } from "react";
 /* next/image e înecesar pentru domenii Firebase Storage; previzualizări admin. */
 /* eslint-disable @next/next/no-img-element */
+import Icon from "./Icon";
 import m from "./EntityImageEditor.module.css";
 
 type Entity = "post" | "project" | "member" | "sponsor_partner";
@@ -164,7 +165,7 @@ export default function EntityImageEditor(props: Props) {
       <div className={m.block}>
         <h2 className={m.heading}>Logo</h2>
         <p className={m.hint}>
-          Logo afișat în grila de sponsori sau parteneri. Format recomandat: WebP sau PNG. Maxim ~8MB.
+          Apare în grila de pe /parteneri. WebP sau PNG cu fundal transparent, până la 8 MB.
         </p>
         <div className={m.thumbBox}>
           {p.logoUrl ? (
@@ -212,7 +213,7 @@ export default function EntityImageEditor(props: Props) {
       <div className={m.block}>
         <h2 className={m.heading}>Fotografie</h2>
         <p className={m.hint}>
-          Poza de pe site. Format recomandat: WebP sau JPEG. Maxim ~8MB.
+          Apare pe pagina echipei. WebP sau JPEG, până la 8 MB.
         </p>
         <div className={m.thumbBox}>
           {p.photoUrl ? (
@@ -263,9 +264,9 @@ export default function EntityImageEditor(props: Props) {
 
   return (
     <div className={m.block}>
-      <h2 className={m.heading}>Imagine copertă (thumbnail)</h2>
+      <h2 className={m.heading}>Copertă</h2>
       <p className={m.hint}>
-        {listHint} Pătrat echilibrat, format recomandat: WebP sau JPEG.
+        {listHint} Ideal pătrată, WebP sau JPEG.
       </p>
       <div className={m.thumbBox}>
         {thumb ? (
@@ -294,11 +295,11 @@ export default function EntityImageEditor(props: Props) {
         </div>
       </div>
 
-      <h2 className={m.heading} style={{ marginTop: "1.1rem" }}>
-        Galerie
+      <h2 className={`${m.heading} ${m.headingSpaced}`}>
+        Galerie <span className={m.count}>{gallery.length}</span>
       </h2>
-      <p className={m.hint}>Fotografii suplimentare pe pagina detaliu.</p>
-      <div className={m.actions} style={{ marginBottom: 8 }}>
+      <p className={m.hint}>Fotografii afișate pe pagina de detaliu.</p>
+      <div className={m.actions}>
         <label className={m.secondary}>
           <input
             className={m.srOnly}
@@ -307,27 +308,29 @@ export default function EntityImageEditor(props: Props) {
             onChange={onPickGallery}
             disabled={!!busy}
           />
-          {busy === "gall" ? "Se încarcă…" : "Adaugă la galerie"}
+          {busy === "gall" ? "Se încarcă…" : "Adaugă fotografie"}
         </label>
       </div>
       {gallery.length > 0 ? (
         <ul className={m.gallery}>
-          {gallery.map((url) => (
-            <li key={url} className={m.row}>
+          {gallery.map((url, i) => (
+            <li key={url} className={m.tile}>
               <img className={m.galleryImg} src={url} alt="" />
               <button
                 type="button"
-                className={m.danger}
+                className={m.tileDelete}
                 disabled={!!busy}
                 onClick={() => void deleteOneGallery(url)}
+                aria-label={`Șterge fotografia ${i + 1} din galerie`}
+                title="Șterge din galerie"
               >
-                Șterge
+                <Icon name="trash" size={16} />
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className={m.hint}>Galeria este goală.</p>
+        <p className={m.emptyGallery}>Nicio fotografie în galerie.</p>
       )}
 
       {err ? (

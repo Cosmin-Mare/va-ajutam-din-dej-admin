@@ -1,7 +1,13 @@
-import { useState, useEffect, useMemo } from 'react';
-import styles from './index.module.css';
-import Link from 'next/link';
-import AdminNav, { HOME_FIXED_HEADER_ID } from '@/components/AdminNav';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/router";
+/* eslint-disable @next/next/no-img-element -- admin previews from Firebase Storage */
+import AdminLayout from "@/components/AdminLayout";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import Icon, { type IconName } from "@/components/Icon";
+import { useDashboardSection, type DashboardSection } from "@/hooks/useDashboardSection";
+import ui from "@/styles/ui.module.css";
+import styles from "./index.module.css";
 
 interface Post {
   id: number;
@@ -9,6 +15,7 @@ interface Post {
   content: string;
   date: string;
   link: string;
+  thumbnailUrl?: string;
 }
 
 interface Project {
@@ -16,6 +23,7 @@ interface Project {
   title: string;
   content: string;
   type: string;
+  thumbnailUrl?: string;
 }
 
 interface Member {
@@ -24,552 +32,560 @@ interface Member {
   status: string;
   is_council: boolean;
   link: string;
+  photoUrl?: string;
 }
 
 interface SponsorPartner {
   id: number;
   name: string;
   websiteUrl: string;
-  role: 'sponsor' | 'partner';
+  role: "sponsor" | "partner";
   sortKey: number;
   logoUrl?: string;
 }
 
-interface ConfirmationPopupProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-  message: string;
-}
+type Collection = "posts" | "projects" | "members" | "sponsorPartners";
 
-const ConfirmationPopup: React.FC<ConfirmationPopupProps> = ({
-  isOpen,
-  onClose,
-  onConfirm,
-  message,
-}) => {
-  if (!isOpen) return null;
-
-  return (
-    <div className={styles.popupOverlay} role="dialog" aria-modal="true" aria-labelledby="delete-confirm-title">
-      <div className={styles.popup}>
-        <p id="delete-confirm-title">{message}</p>
-        <div className={styles.popupActions}>
-          <button type="button" className={styles.popupCancel} onClick={onClose}>
-            Anulează
-          </button>
-          <button type="button" className={styles.popupConfirm} onClick={onConfirm}>
-            Șterge
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+type Row = {
+  id: number;
+  title: string;
+  untitled: string;
+  image?: string;
+  imageShape: "cover" | "round" | "logo";
+  meta: React.ReactNode;
+  excerpt?: string;
+  search: string;
+  editHref: string;
 };
 
-type SPRow = SponsorPartner;
-function PartnerSponsorItem({
-  sp,
-  onDeleteClick,
-}: {
-  sp: SPRow;
-  onDeleteClick: (id: number) => void;
-}) {
-  return (
-    <article className={styles.item}>
-      <h3>{sp.name}</h3>
-      <p className={styles.meta}>
-        <strong>Ordine:</strong> {sp.sortKey}
-      </p>
-      <p className={styles.meta}>
-        <strong>Site:</strong>{' '}
-        {sp.websiteUrl ? (
-          <a href={sp.websiteUrl} target="_blank" rel="noopener noreferrer">
-            {sp.websiteUrl}
-          </a>
-        ) : (
-          '—'
-        )}
-      </p>
-      {sp.logoUrl ? (
-        <p className={styles.meta}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={sp.logoUrl}
-            alt=""
-            style={{ maxHeight: 48, maxWidth: 160, objectFit: 'contain' }}
-          />
-        </p>
-      ) : null}
-      <div className={styles.actions}>
-        <Link href={`/sponsor-partner/edit/${sp.id}`}>Editează</Link>
-        <button type="button" onClick={() => onDeleteClick(sp.id)}>
-          Șterge
-        </button>
-      </div>
-    </article>
-  );
+type SectionConfig = {
+  title: string;
+  lead: React.ReactNode;
+  icon: IconName;
+  collection: Collection;
+  createLabel: string;
+  noun: string;
+  deleteTitle: string;
+  emptyTitle: string;
+  emptyBody: string;
+};
+
+const SECTIONS: Record<DashboardSection, SectionConfig> = {
+  posts: {
+    title: "Noutăți",
+    lead: "Articolele din secțiunea de noutăți a site-ului, cele mai noi primele.",
+    icon: "news",
+    collection: "posts",
+    createLabel: "Postare nouă",
+    noun: "postare",
+    deleteTitle: "Ștergi postarea?",
+    emptyTitle: "Nicio noutate încă",
+    emptyBody: "Scrie o postare nouă sau importă una de pe pagina de Facebook.",
+  },
+  projects: {
+    title: "Proiecte",
+    lead: "Proiectele și inițiativele prezentate pe site.",
+    icon: "projects",
+    collection: "projects",
+    createLabel: "Proiect nou",
+    noun: "proiect",
+    deleteTitle: "Ștergi proiectul?",
+    emptyTitle: "Niciun proiect încă",
+    emptyBody: "Adaugă primul proiect ca să apară pe site.",
+  },
+  members: {
+    title: "Membri",
+    lead: "Oamenii afișați pe pagina echipei.",
+    icon: "members",
+    collection: "members",
+    createLabel: "Membru nou",
+    noun: "membru",
+    deleteTitle: "Ștergi membrul?",
+    emptyTitle: "Niciun membru încă",
+    emptyBody: "Adaugă un membru ca să apară pe pagina echipei.",
+  },
+  sponsors: {
+    title: "Sponsori",
+    lead: (
+      <>
+        Logo-urile din grila de sponsori de pe <strong>/parteneri</strong>, în ordinea poziției.
+      </>
+    ),
+    icon: "sponsors",
+    collection: "sponsorPartners",
+    createLabel: "Sponsor nou",
+    noun: "sponsor",
+    deleteTitle: "Ștergi sponsorul?",
+    emptyTitle: "Niciun sponsor în listă",
+    emptyBody: "Cât timp lista e goală, site-ul poate afișa varianta statică a paginii.",
+  },
+  partners: {
+    title: "Parteneri",
+    lead: (
+      <>
+        Organizațiile din grila de parteneri de pe <strong>/parteneri</strong>, în ordinea poziției.
+      </>
+    ),
+    icon: "partners",
+    collection: "sponsorPartners",
+    createLabel: "Partener nou",
+    noun: "partener",
+    deleteTitle: "Ștergi partenerul?",
+    emptyTitle: "Niciun partener în listă",
+    emptyBody: "Adaugă un partener; tipul se poate schimba oricând din editor.",
+  },
+};
+
+const CREATE: Record<DashboardSection, { endpoint: string; body: object; editBase: string }> = {
+  posts: { endpoint: "/api/post/create", body: {}, editBase: "/post/edit/" },
+  projects: { endpoint: "/api/project/create", body: {}, editBase: "/project/edit/" },
+  members: { endpoint: "/api/member/create", body: {}, editBase: "/member/edit/" },
+  sponsors: { endpoint: "/api/sponsor-partner/create", body: { role: "sponsor" }, editBase: "/sponsor-partner/edit/" },
+  partners: { endpoint: "/api/sponsor-partner/create", body: { role: "partner" }, editBase: "/sponsor-partner/edit/" },
+};
+
+const DELETE_ENDPOINT: Record<Collection, string> = {
+  posts: "/api/post/delete",
+  projects: "/api/project/delete",
+  members: "/api/member/delete",
+  sponsorPartners: "/api/sponsor-partner/delete",
+};
+
+const GET_ENDPOINT: Record<Collection, string> = {
+  posts: "/api/post/get-all",
+  projects: "/api/project/get-all",
+  members: "/api/member/get-all",
+  sponsorPartners: "/api/sponsor-partner/get-all",
+};
+
+function fold(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
-export default function Home() {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [sponsorPartners, setSponsorPartners] = useState<SponsorPartner[]>([]);
-  const [listsReady, setListsReady] = useState(false);
-  const [popupState, setPopupState] = useState<{
-    isOpen: boolean;
-    message: string;
-    onConfirm: () => void;
-  }>({
-    isOpen: false,
-    message: '',
-    onConfirm: () => {},
-  });
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
 
-  const sponsorsList = useMemo(
-    () => sponsorPartners.filter((r) => r.role === 'sponsor'),
-    [sponsorPartners]
-  );
-  const partnersList = useMemo(
-    () => sponsorPartners.filter((r) => r.role === 'partner'),
-    [sponsorPartners]
-  );
+function formatDate(d: string): string {
+  const t = new Date(d);
+  if (Number.isNaN(t.getTime())) return "fără dată";
+  return t.toLocaleDateString("ro-RO", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function clip(s: string, n = 160): string {
+  const one = s.replace(/\s+/g, " ").trim();
+  return one.length > n ? `${one.slice(0, n)}…` : one;
+}
+
+type DataState = {
+  posts: Post[];
+  projects: Project[];
+  members: Member[];
+  sponsorPartners: SponsorPartner[];
+};
+
+export default function Dashboard() {
+  const router = useRouter();
+  const section = useDashboardSection();
+  const cfg = SECTIONS[section];
+
+  const [data, setData] = useState<DataState>({
+    posts: [],
+    projects: [],
+    members: [],
+    sponsorPartners: [],
+  });
+  const [ready, setReady] = useState(false);
+  const [loadErrors, setLoadErrors] = useState<Partial<Record<Collection, boolean>>>({});
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{ id: number; title: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const loadCollection = useCallback(async (c: Collection) => {
+    try {
+      const r = await fetch(GET_ENDPOINT[c]);
+      if (!r.ok) throw new Error(String(r.status));
+      const rows = (await r.json()) as unknown[];
+      setData((d) => ({ ...d, [c]: rows }));
+      setLoadErrors((e) => ({ ...e, [c]: false }));
+    } catch (err) {
+      console.error(`Error fetching ${c}:`, err);
+      setLoadErrors((e) => ({ ...e, [c]: true }));
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    const load = async () => {
-      await Promise.all([
-        fetchPosts(),
-        fetchProjects(),
-        fetchMembers(),
-        fetchSponsorPartners(),
-      ]);
-      if (!cancelled) setListsReady(true);
-    };
-    void load();
+    void Promise.all(
+      (["posts", "projects", "members", "sponsorPartners"] as Collection[]).map(loadCollection)
+    ).then(() => {
+      if (!cancelled) setReady(true);
+    });
     return () => {
       cancelled = true;
     };
+  }, [loadCollection]);
+
+  // Switching lists: fresh search, back to top.
+  useEffect(() => {
+    setQuery("");
+    setActionError("");
+    window.scrollTo({ top: 0 });
+  }, [section]);
+
+  // "/" focuses the search box, like most list tools.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const fetchPosts = async () => {
-    try {
-      const response = await fetch('/api/post/get-all');
-      if (response.ok) {
-        const data = await response.json();
-        setPosts(data);
+  const rows: Row[] = useMemo(() => {
+    switch (section) {
+      case "posts":
+        return data.posts.map((p) => ({
+          id: p.id,
+          title: p.title,
+          untitled: "Postare fără titlu",
+          image: p.thumbnailUrl,
+          imageShape: "cover",
+          excerpt: clip(p.content),
+          meta: (
+            <>
+              <span className={styles.metaItem}>{formatDate(p.date)}</span>
+              {p.link ? (
+                <a
+                  className={styles.metaLink}
+                  href={p.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  pe Facebook
+                </a>
+              ) : null}
+            </>
+          ),
+          search: fold(`${p.title} ${p.content}`),
+          editHref: `/post/edit/${p.id}`,
+        }));
+      case "projects":
+        return data.projects.map((p) => ({
+          id: p.id,
+          title: p.title,
+          untitled: "Proiect fără titlu",
+          image: p.thumbnailUrl,
+          imageShape: "cover",
+          excerpt: clip(p.content),
+          meta: p.type ? <span className={ui.badge}>{p.type}</span> : null,
+          search: fold(`${p.title} ${p.content} ${p.type}`),
+          editHref: `/project/edit/${p.id}`,
+        }));
+      case "members":
+        return data.members.map((m) => ({
+          id: m.id,
+          title: m.name,
+          untitled: "Membru fără nume",
+          image: m.photoUrl,
+          imageShape: "round",
+          meta: (
+            <>
+              {m.status ? <span className={styles.metaItem}>{m.status}</span> : null}
+              {m.is_council ? (
+                <span className={`${ui.badge} ${ui.badgePink}`}>Consiliu</span>
+              ) : null}
+            </>
+          ),
+          search: fold(`${m.name} ${m.status}`),
+          editHref: `/member/edit/${m.id}`,
+        }));
+      case "sponsors":
+      case "partners": {
+        const role = section === "sponsors" ? "sponsor" : "partner";
+        return data.sponsorPartners
+          .filter((r) => r.role === role)
+          .map((r) => ({
+            id: r.id,
+            title: r.name,
+            untitled: "Fără nume",
+            image: r.logoUrl,
+            imageShape: "logo",
+            meta: (
+              <>
+                <span className={`${styles.metaItem} ${styles.position}`}>
+                  {r.sortKey >= Number.MAX_SAFE_INTEGER ? "Fără poziție" : `Poziția ${r.sortKey}`}
+                </span>
+                {r.websiteUrl ? (
+                  <a
+                    className={styles.metaLink}
+                    href={r.websiteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {hostOf(r.websiteUrl)}
+                  </a>
+                ) : (
+                  <span className={styles.metaMuted}>fără site</span>
+                )}
+              </>
+            ),
+            search: fold(`${r.name} ${r.websiteUrl}`),
+            editHref: `/sponsor-partner/edit/${r.id}`,
+          }));
       }
-    } catch (error) {
-      console.error('Error fetching posts:', error);
+    }
+  }, [section, data]);
+
+  const visibleRows = useMemo(() => {
+    const q = fold(query.trim());
+    if (!q) return rows;
+    return rows.filter((r) => r.search.includes(q));
+  }, [rows, query]);
+
+  const loadFailed = Boolean(loadErrors[cfg.collection]);
+
+  const createNew = async () => {
+    const c = CREATE[section];
+    setCreating(true);
+    setActionError("");
+    try {
+      const r = await fetch(c.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(c.body),
+      });
+      const d = (await r.json().catch(() => ({}))) as { id?: number; message?: string };
+      if (r.ok && d.id) {
+        await router.push(`${c.editBase}${d.id}`);
+        return;
+      }
+      setActionError(d.message || `Nu am putut crea ${cfg.noun === "membru" ? "membrul" : cfg.noun}. Încearcă din nou.`);
+    } catch {
+      setActionError("Eroare de rețea. Verifică conexiunea și încearcă din nou.");
+    } finally {
+      setCreating(false);
     }
   };
 
-  const fetchProjects = async () => {
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    const { id } = pendingDelete;
+    const c = cfg.collection;
+    setDeleting(true);
+    setActionError("");
     try {
-      const response = await fetch('/api/project/get-all');
-      if (response.ok) {
-        const data = await response.json();
-        setProjects(data);
-      }
-    } catch (error) {
-      console.error('Error fetching projects:', error);
+      const r = await fetch(`${DELETE_ENDPOINT[c]}?id=${id}`, { method: "DELETE" });
+      if (!r.ok) throw new Error(String(r.status));
+      setData((d) => ({
+        ...d,
+        [c]: (d[c] as { id: number }[]).filter((row) => row.id !== id),
+      }));
+      setPendingDelete(null);
+    } catch (err) {
+      console.error("Delete failed:", err);
+      setPendingDelete(null);
+      setActionError("Ștergerea nu a reușit. Elementul este încă pe site; încearcă din nou.");
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const fetchMembers = async () => {
-    try {
-      const response = await fetch('/api/member/get-all');
-      if (response.ok) {
-        const data = await response.json();
-        setMembers(data);
-      }
-    } catch (error) {
-      console.error('Error fetching members:', error);
-    }
-  };
-
-  const fetchSponsorPartners = async () => {
-    try {
-      const response = await fetch('/api/sponsor-partner/get-all');
-      if (response.ok) {
-        const data = (await response.json()) as SponsorPartner[];
-        setSponsorPartners(data);
-      }
-    } catch (error) {
-      console.error('Error fetching sponsors/partners:', error);
-    }
-  };
-
-  const showDeleteConfirmation = (
-    type: string,
-    id: number,
-    deleteFunction: (id: number) => Promise<void>
-  ) => {
-    setPopupState({
-      isOpen: true,
-      message: `Sigur doriți să ștergeți acest element (${type})? Acțiunea nu poate fi anulată.`,
-      onConfirm: () => {
-        void deleteFunction(id);
-        setPopupState((s) => ({ ...s, isOpen: false }));
-      },
-    });
-  };
-
-  const closePopup = () => {
-    setPopupState((s) => ({ ...s, isOpen: false }));
-  };
-
-  const deletePost = async (id: number) => {
-    try {
-      const response = await fetch(`/api/post/delete?id=${id}`, { method: 'DELETE' });
-      if (response.ok) {
-        setPosts((prev) => prev.filter((post) => post.id !== id));
-      }
-    } catch (error) {
-      console.error('Error deleting post:', error);
-    }
-  };
-
-  const deleteProject = async (id: number) => {
-    try {
-      const response = await fetch(`/api/project/delete?id=${id}`, { method: 'DELETE' });
-      if (response.ok) {
-        setProjects((prev) => prev.filter((project) => project.id !== id));
-      }
-    } catch (error) {
-      console.error('Error deleting project:', error);
-    }
-  };
-
-  const deleteMember = async (id: number) => {
-    try {
-      const response = await fetch(`/api/member/delete?id=${id}`, { method: 'DELETE' });
-      if (response.ok) {
-        setMembers((prev) => prev.filter((member) => member.id !== id));
-      }
-    } catch (error) {
-      console.error('Error deleting member:', error);
-    }
-  };
-
-  const deleteSponsorPartner = async (id: number) => {
-    try {
-      const response = await fetch(`/api/sponsor-partner/delete?id=${id}`, { method: 'DELETE' });
-      if (response.ok) {
-        setSponsorPartners((prev) => prev.filter((row) => row.id !== id));
-      }
-    } catch (error) {
-      console.error('Error deleting sponsor/partener:', error);
-    }
-  };
+  const total = rows.length;
 
   return (
-    <div className={styles.appShell}>
-      <a href="#main-content" className={styles.skipLink}>
-        Sari la conținut
-      </a>
-      <header className={styles.appTopBar} id={HOME_FIXED_HEADER_ID}>
-        <div className={styles.appTopInner}>
-          <div className={styles.appTopRow}>
-            <Link href="/" className={styles.appTopBrand}>
-              Vă Ajutăm din Dej
+    <AdminLayout title={cfg.title}>
+      <header className={ui.pageHeader}>
+        <div className={ui.pageHeaderText}>
+          <h1 className={ui.pageTitle}>
+            {cfg.title}
+            {ready && !loadFailed ? (
+              <span className={ui.pageTitleCount}>
+                {total === 1 ? "1 element" : `${total} elemente`}
+              </span>
+            ) : null}
+          </h1>
+          <p className={ui.pageLead}>{cfg.lead}</p>
+        </div>
+        <div className={ui.pageActions}>
+          {section === "posts" ? (
+            <Link href="/facebook" className={`${ui.btn} ${ui.btnSecondary}`}>
+              <Icon name="facebook" size={18} />
+              Importă din Facebook
             </Link>
-          </div>
-          <div className={styles.appTopNavRegion}>
-            <AdminNav variant="home" />
-          </div>
+          ) : null}
+          <button
+            type="button"
+            className={`${ui.btn} ${ui.btnPrimary}`}
+            onClick={() => void createNew()}
+            disabled={creating}
+          >
+            {creating ? <span className={ui.spinner} aria-hidden /> : <Icon name="plus" size={18} />}
+            {creating ? "Se creează…" : cfg.createLabel}
+          </button>
         </div>
       </header>
 
-      <div id="main-content" className={`${styles.container} ${styles.mainBelowFixedBar}`}>
-        <h1 className={styles.title}>Gestionare conținut</h1>
-        <p className={styles.subtitle}>
-          Editează sau șterge din listele de mai jos. Pentru înregistrări noi, folosește butonul din
-          antetul fiecărei secțiuni (sau linkurile rapide:{' '}
-          <Link href="/post/create">noutate</Link>, <Link href="/project/create">proiect</Link>,{' '}
-          <Link href="/member/create">membru</Link>,{' '}
-          <Link href="/sponsor-partner/create?role=sponsor">sponsor</Link>,{' '}
-          <Link href="/sponsor-partner/create?role=partner">partener</Link>
-          ). Formularele 230 se gestionează din{' '}
-          <Link href="/form230">Formular 230</Link>.
-        </p>
+      {actionError ? (
+        <div className={`${ui.banner} ${ui.bannerError} ${styles.banner}`} role="alert">
+          {actionError}
+        </div>
+      ) : null}
 
-        <section id="posts" className={styles.section} aria-labelledby="sec-posts">
-          <div className={styles.sectionHeader}>
-            <div className={styles.sectionHeaderTop}>
-              <h2 id="sec-posts">Noutăți</h2>
-              <div className={styles.sectionHeaderActions}>
-                <Link href="/facebook" className={styles.createNewLinkSecondary}>
-                  Importă din Facebook
-                </Link>
-                <Link href="/post/create" className={styles.createNewLink}>
-                  + Postare nouă
-                </Link>
-              </div>
-            </div>
-            <p className={styles.sectionIntro}>
-              Articole afișate pe site în secțiunea de noutăți. „Importă din Facebook” arată postările
-              paginii ca să alegi ce publici. „Postare nouă” deschide editorul cu salvare automată;
-              din listă, <strong>Editează</strong> pentru text, dată, link și imagini.
-            </p>
-          </div>
-          <div className={styles.gallery}>
-            {!listsReady ? (
-              <div className={styles.loading} role="status" aria-live="polite">
-                <strong>Se încarcă…</strong>
-                Lista de noutăți se preia din baza de date.
-              </div>
-            ) : posts.length === 0 ? (
-              <div className={styles.empty}>
-                <strong>Nu există postări.</strong>
-                Adaugă una cu „Postare nouă” sau publică o noutate pe care ai pregătit-o deja.
-              </div>
-            ) : (
-              posts.map((post) => (
-                <article key={post.id} className={styles.item}>
-                  <h3>{post.title}</h3>
-                  <p className={styles.excerpt}>
-                    {post.content.length > 200 ? `${post.content.substring(0, 200)}…` : post.content}
-                  </p>
-                  <p className={styles.meta}>
-                    <strong>Data:</strong> {new Date(post.date).toLocaleDateString('ro-RO')}
-                  </p>
-                  <p className={styles.meta}>
-                    <strong>Facebook:</strong>{' '}
-                    {post.link ? (
-                      <a href={post.link} target="_blank" rel="noopener noreferrer">
-                        deschide linkul
-                      </a>
-                    ) : (
-                      '—'
-                    )}
-                  </p>
-                  <div className={styles.actions}>
-                    <Link href={`/post/edit/${post.id}`}>Editează</Link>
-                    <button
-                      type="button"
-                      onClick={() => showDeleteConfirmation('postare', post.id, deletePost)}
-                    >
-                      Șterge
-                    </button>
-                  </div>
-                </article>
-              ))
-            )}
-          </div>
-        </section>
+      <div className={styles.listPanel}>
+        <div className={styles.listToolbar}>
+          <label className={styles.search}>
+            <Icon name="search" size={18} />
+            <span className={ui.srOnly}>Caută în {cfg.title.toLowerCase()}</span>
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Caută în ${cfg.title.toLowerCase()}…`}
+              disabled={!ready || loadFailed || total === 0}
+            />
+            <kbd className={styles.kbd} aria-hidden>
+              /
+            </kbd>
+          </label>
+          {query && ready ? (
+            <span className={styles.resultCount} role="status">
+              {visibleRows.length} din {total}
+            </span>
+          ) : null}
+        </div>
 
-        <section id="projects" className={styles.section} aria-labelledby="sec-projects">
-          <div className={styles.sectionHeader}>
-            <div className={styles.sectionHeaderTop}>
-              <h2 id="sec-projects">Proiecte</h2>
-              <Link href="/project/create" className={styles.createNewLink}>
-                + Proiect nou
-              </Link>
-            </div>
-            <p className={styles.sectionIntro}>
-              Proiecte și inițiative afișate pe site. „Proiect nou” deschide editorul cu salvare
-              automată și imagini în panoul lateral; din listă, <strong>Editează</strong> pentru
-              detalii.
-            </p>
-          </div>
-          <div className={styles.gallery}>
-            {!listsReady ? (
-              <div className={styles.loading} role="status">
-                <strong>Se încarcă…</strong>
-                Lista de proiecte se preia din baza de date.
-              </div>
-            ) : projects.length === 0 ? (
-              <div className={styles.empty}>
-                <strong>Nu există proiecte.</strong>
-                Adaugă primul proiect cu butonul „Proiect nou”.
-              </div>
-            ) : (
-              projects.map((project) => (
-                <article key={project.id} className={styles.item}>
-                  <h3>{project.title}</h3>
-                  <p className={styles.excerpt}>
-                    {project.content.length > 200
-                      ? `${project.content.substring(0, 200)}…`
-                      : project.content}
-                  </p>
-                  <p className={styles.meta}>
-                    <strong>Tip:</strong> {project.type}
-                  </p>
-                  <div className={styles.actions}>
-                    <Link href={`/project/edit/${project.id}`}>Editează</Link>
-                    <button
-                      type="button"
-                      onClick={() => showDeleteConfirmation('proiect', project.id, deleteProject)}
-                    >
-                      Șterge
-                    </button>
-                  </div>
-                </article>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section id="members" className={styles.section} aria-labelledby="sec-members">
-          <div className={styles.sectionHeader}>
-            <div className={styles.sectionHeaderTop}>
-              <h2 id="sec-members">Membri &amp; echipă</h2>
-              <Link href="/member/create" className={styles.createNewLink}>
-                + Membru nou
-              </Link>
-            </div>
-            <p className={styles.sectionIntro}>
-              Membri afișați în pagina de echipă. „Membru nou” deschide editorul cu salvare
-              automată și fotografie în lateral; bifa „consiliu” și restul câmpurilor se editează acolo
-              sau din <strong>Editează</strong>.
-            </p>
-          </div>
-          <div className={styles.gallery}>
-            {!listsReady ? (
-              <div className={styles.loading} role="status">
-                <strong>Se încarcă…</strong>
-                Lista de membri se preia din baza de date.
-              </div>
-            ) : members.length === 0 ? (
-              <div className={styles.empty}>
-                <strong>Nu există membri.</strong>
-                Adaugă o înregistrare cu „Membru nou”.
-              </div>
-            ) : (
-              members.map((member) => (
-                <article key={member.id} className={styles.item}>
-                  <h3>{member.name}</h3>
-                  <p className={styles.meta}>
-                    <strong>Statut / rol:</strong> {member.status}
-                  </p>
-                  <p className={styles.meta}>
-                    <strong>Membru consiliu:</strong> {member.is_council ? 'Da' : 'Nu'}
-                  </p>
-                  <p className={styles.meta}>
-                    <strong>Facebook:</strong>{' '}
-                    {member.link ? (
-                      <a href={member.link} target="_blank" rel="noopener noreferrer">
-                        deschide linkul
-                      </a>
-                    ) : (
-                      '—'
-                    )}
-                  </p>
-                  <div className={styles.actions}>
-                    <Link href={`/member/edit/${member.id}`}>Editează</Link>
-                    <button
-                      type="button"
-                      onClick={() => showDeleteConfirmation('membru', member.id, deleteMember)}
-                    >
-                      Șterge
-                    </button>
-                  </div>
-                </article>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section id="sponsors" className={styles.section} aria-labelledby="sec-sponsors">
-          <div className={styles.sectionHeader}>
-            <div className={styles.sectionHeaderTop}>
-              <h2 id="sec-sponsors">Sponsori</h2>
-              <Link
-                href="/sponsor-partner/create?role=sponsor"
-                className={styles.createNewLink}
+        {!ready ? (
+          <ul className={styles.list} aria-busy="true" aria-label="Se încarcă">
+            {[0, 1, 2, 3].map((i) => (
+              <li key={i} className={`${styles.row} ${styles.skeletonRow}`}>
+                <span className={`${styles.thumb} ${styles.skel}`} />
+                <span className={styles.skelLines}>
+                  <span className={styles.skel} style={{ width: "45%" }} />
+                  <span className={styles.skel} style={{ width: "75%" }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : loadFailed ? (
+          <div className={ui.empty} role="alert">
+            <span className={ui.emptyTitle}>Lista nu s-a putut încărca</span>
+            Serverul nu a răspuns. Verifică conexiunea și reîncearcă.
+            <div className={ui.emptyActions}>
+              <button
+                type="button"
+                className={`${ui.btn} ${ui.btnSecondary}`}
+                onClick={() => void loadCollection(cfg.collection)}
               >
-                + Sponsor nou
-              </Link>
+                Reîncearcă
+              </button>
             </div>
-            <p className={styles.sectionIntro}>
-              Logo-uri în grila <strong>Sponsori</strong> de pe <strong>/parteneri</strong> (părți de
-              sus a paginii când conținutul vine din Firestore). Ordinea e separată de cea a
-              partenerilor.
-            </p>
           </div>
-          <div className={styles.gallery}>
-            {!listsReady ? (
-              <div className={styles.loading} role="status">
-                <strong>Se încarcă…</strong>
-                Lista de sponsori se preia din baza de date.
-              </div>
-            ) : sponsorsList.length === 0 ? (
-              <div className={styles.empty}>
-                <strong>Nu există sponsori în listă.</strong> Adaugă un sponsor sau, dacă nu există
-                niciun rând în colecție, site-ul poate arăta varianta statică a paginii.
-              </div>
-            ) : (
-              sponsorsList.map((sp) => (
-                <PartnerSponsorItem
-                  key={sp.id}
-                  sp={sp}
-                  onDeleteClick={(id) =>
-                    showDeleteConfirmation('sponsor', id, deleteSponsorPartner)
-                  }
-                />
-              ))
-            )}
+        ) : total === 0 ? (
+          <div className={ui.empty}>
+            <span className={styles.emptyIcon}>
+              <Icon name={cfg.icon} size={26} />
+            </span>
+            <span className={ui.emptyTitle}>{cfg.emptyTitle}</span>
+            {cfg.emptyBody}
           </div>
-        </section>
-
-        <section id="partners" className={styles.section} aria-labelledby="sec-partners">
-          <div className={styles.sectionHeader}>
-            <div className={styles.sectionHeaderTop}>
-              <h2 id="sec-partners">Parteneri</h2>
-              <Link
-                href="/sponsor-partner/create?role=partner"
-                className={styles.createNewLink}
-              >
-                + Partener nou
-              </Link>
+        ) : visibleRows.length === 0 ? (
+          <div className={ui.empty}>
+            <span className={ui.emptyTitle}>Niciun rezultat pentru „{query.trim()}”</span>
+            Caută după alt cuvânt din titlu sau nume.
+            <div className={ui.emptyActions}>
+              <button type="button" className={`${ui.btn} ${ui.btnSecondary}`} onClick={() => setQuery("")}>
+                Șterge căutarea
+              </button>
             </div>
-            <p className={styles.sectionIntro}>
-              Asociații și organizații din grila <strong>Parteneri</strong> (jumătatea de jos a paginii
-              publice). Ordine și coloană separată față de sponsori.
-            </p>
           </div>
-          <div className={styles.gallery}>
-            {!listsReady ? (
-              <div className={styles.loading} role="status">
-                <strong>Se încarcă…</strong>
-                Lista de parteneri se preia din baza de date.
-              </div>
-            ) : partnersList.length === 0 ? (
-              <div className={styles.empty}>
-                <strong>Nu există parteneri în listă.</strong> Adaugă un partener aici; tipul (sponsor
-                vs partener) poți alege și în editor.
-              </div>
-            ) : (
-              partnersList.map((sp) => (
-                <PartnerSponsorItem
-                  key={sp.id}
-                  sp={sp}
-                  onDeleteClick={(id) =>
-                    showDeleteConfirmation('partener', id, deleteSponsorPartner)
-                  }
-                />
-              ))
-            )}
-          </div>
-        </section>
+        ) : (
+          <ul className={styles.list}>
+            {visibleRows.map((row) => {
+              const name = row.title.trim() || row.untitled;
+              return (
+                <li key={row.id} className={styles.row}>
+                  <span
+                    className={`${styles.thumb} ${
+                      row.imageShape === "round"
+                        ? styles.thumbRound
+                        : row.imageShape === "logo"
+                          ? styles.thumbLogo
+                          : ""
+                    }`}
+                  >
+                    {row.image ? (
+                      <img src={row.image} alt="" loading="lazy" />
+                    ) : (
+                      <Icon name={row.imageShape === "round" ? "members" : "image"} size={20} />
+                    )}
+                  </span>
+                  <div className={styles.rowBody}>
+                    <Link
+                      href={row.editHref}
+                      className={`${styles.rowTitle} ${row.title.trim() ? "" : styles.rowTitleEmpty}`}
+                    >
+                      {name}
+                    </Link>
+                    {row.excerpt ? <p className={styles.excerpt}>{row.excerpt}</p> : null}
+                    {row.meta ? <div className={styles.meta}>{row.meta}</div> : null}
+                  </div>
+                  <div className={styles.rowActions}>
+                    <Link
+                      href={row.editHref}
+                      className={`${ui.btn} ${ui.btnSecondary} ${ui.btnSm} ${styles.editBtn}`}
+                    >
+                      <Icon name="edit" size={16} />
+                      Editează
+                    </Link>
+                    <button
+                      type="button"
+                      className={`${ui.iconBtn} ${ui.iconBtnDanger}`}
+                      onClick={() => setPendingDelete({ id: row.id, title: name })}
+                      aria-label={`Șterge: ${name}`}
+                      title="Șterge"
+                    >
+                      <Icon name="trash" size={18} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
 
-      <footer className={styles.footer}>
-        <span>© {new Date().getFullYear()} Vă Ajutăm din Dej — asociație caritabilă, Dej, Cluj</span>
-        {' · '}
-        <a href="https://vaajutamdindej.ro" target="_blank" rel="noopener noreferrer">
-          vaajutamdindej.ro
-        </a>
-      </footer>
-
-      <ConfirmationPopup
-        isOpen={popupState.isOpen}
-        onClose={closePopup}
-        onConfirm={popupState.onConfirm}
-        message={popupState.message}
+      <ConfirmDialog
+        open={pendingDelete != null}
+        title={cfg.deleteTitle}
+        body={
+          pendingDelete ? (
+            <p>
+              <strong>{pendingDelete.title}</strong> dispare de pe site. Acțiunea nu poate fi
+              anulată.
+            </p>
+          ) : null
+        }
+        confirmLabel="Șterge definitiv"
+        busy={deleting}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => setPendingDelete(null)}
       />
-    </div>
+    </AdminLayout>
   );
 }
