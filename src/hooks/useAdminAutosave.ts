@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { refreshKindFrom, scheduleSiteRefresh } from "@/lib/site-refresh-client";
 
 export type AdminSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -62,6 +63,8 @@ export function useAdminAutosave<T>({
           return false;
         }
         onSaveSuccessRef.current(payload);
+        const kind = refreshKindFrom(endpoint);
+        if (kind) scheduleSiteRefresh(kind, entityId);
         setStatus("saved");
         setLastSavedAt(Date.now());
         return true;

@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { adminDeleteSponsorPartner } from "@/lib/firestore";
+import { refreshSite } from "@/lib/site-refresh";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "DELETE") {
@@ -21,6 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!ok) {
       return res.status(404).json({ message: "Not found" });
     }
+    await refreshSite("sponsor-partner", numId);
     return res.status(200).json({ message: "Deleted" });
   } catch (e) {
     console.error(e);

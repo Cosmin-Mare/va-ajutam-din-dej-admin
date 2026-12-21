@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
 import Icon from "@/components/Icon";
+import { refreshSiteNow } from "@/lib/site-refresh-client";
 import ui from "@/styles/ui.module.css";
 import styles from "./facebook.module.css";
 
@@ -138,6 +139,7 @@ export default function FacebookImportPage() {
       if (!res.ok) throw new Error(data.message || "Importul a eșuat.");
       setSuccessIds(data.createdIds ?? []);
       setSuccessSkipped(data.skipped ?? 0);
+      if ((data.createdIds ?? []).length > 0) refreshSiteNow("post");
       if (data.errors && data.errors.length > 0) {
         setError(data.errors.join(" "));
       }

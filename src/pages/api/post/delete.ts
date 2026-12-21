@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { adminDeletePost } from "@/lib/firestore";
+import { refreshSite } from "@/lib/site-refresh";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "DELETE") {
@@ -21,6 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!ok) {
       return res.status(404).json({ message: "Post not found" });
     }
+    await refreshSite("post", numId);
     return res.status(200).json({ message: "Post deleted successfully" });
   } catch (e) {
     console.error(e);

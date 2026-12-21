@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { refreshKindFrom, scheduleSiteRefresh } from "@/lib/site-refresh-client";
 /* next/image e înecesar pentru domenii Firebase Storage; previzualizări admin. */
 /* eslint-disable @next/next/no-img-element */
 import Icon from "./Icon";
@@ -72,6 +73,8 @@ export default function EntityImageEditor(props: Props) {
         return;
       }
       await onUpdate();
+      const kind = refreshKindFrom(entity);
+      if (kind) scheduleSiteRefresh(kind, id);
     } catch {
       setErr("A apărut o eroare de rețea");
     } finally {
@@ -130,6 +133,8 @@ export default function EntityImageEditor(props: Props) {
         return;
       }
       await onUpdate();
+      const kind = refreshKindFrom(entity);
+      if (kind) scheduleSiteRefresh(kind, id);
     } catch {
       setErr("Eroare la ștergere");
     } finally {
@@ -152,6 +157,8 @@ export default function EntityImageEditor(props: Props) {
         return;
       }
       await onUpdate();
+      const kind = refreshKindFrom(entity);
+      if (kind) scheduleSiteRefresh(kind, id);
     } catch {
       setErr("Eroare la ștergere");
     } finally {
