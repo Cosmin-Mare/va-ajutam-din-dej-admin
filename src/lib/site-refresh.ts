@@ -30,7 +30,8 @@ export function pathsFor(kind: RefreshKind, id?: number): string[] {
     case "member":
       return ["/", "/despre-noi"];
     case "sponsor-partner":
-      return ["/parteneri"];
+      // The homepage shows partner logos too.
+      return ["/", "/parteneri"];
   }
 }
 

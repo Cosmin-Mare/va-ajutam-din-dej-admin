@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { refreshKindFrom, scheduleSiteRefresh } from "@/lib/site-refresh-client";
+import { refreshKindFrom, refreshSiteNowFor, scheduleSiteRefresh } from "@/lib/site-refresh-client";
 
 export type AdminSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -44,7 +44,7 @@ export function useAdminAutosave<T>({
   }, [dirty, status]);
 
   const doSave = useCallback(
-    async (payload: T): Promise<boolean> => {
+    async (payload: T, refreshNow = false): Promise<boolean> => {
       if (!entityId || !enabled) return false;
       const myId = ++reqIdRef.current;
       setStatus("saving");
@@ -64,7 +64,10 @@ export function useAdminAutosave<T>({
         }
         onSaveSuccessRef.current(payload);
         const kind = refreshKindFrom(endpoint);
-        if (kind) scheduleSiteRefresh(kind, entityId);
+        if (kind) {
+          if (refreshNow) refreshSiteNowFor(kind, entityId);
+          else scheduleSiteRefresh(kind, entityId);
+        }
         setStatus("saved");
         setLastSavedAt(Date.now());
         return true;
@@ -83,7 +86,7 @@ export function useAdminAutosave<T>({
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    return doSave(values);
+    return doSave(values, true);
   }, [doSave, values]);
 
   const retry = useCallback(() => {
