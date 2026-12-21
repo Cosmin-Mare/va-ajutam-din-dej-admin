@@ -1,151 +1,130 @@
-.container {
-  max-width: 40rem;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0;
-  background: var(--vad-surface);
-  border: 1px solid var(--vad-border);
-  border-radius: var(--vad-radius-lg);
-  box-shadow: var(--vad-shadow);
-  padding: 1.5rem 1.25rem 2rem;
-}
-
-.title {
-  font-family: var(--font-heading);
-  font-size: 1.5rem;
-  color: var(--vad-primary) !important;
-  margin-bottom: 1.25rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 2px solid var(--vad-border);
-  line-height: 1.3;
-}
+/* Field layout for the entity editors (post, project, member, sponsor/partner). */
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 1.4rem;
 }
 
 .formGroup {
-  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
 }
 
-.formGroup label {
-  display: block;
-  font-size: 0.9rem;
+.formGroup > label {
+  font-size: 0.95rem;
   font-weight: 600;
   color: var(--vad-ink);
-  margin-bottom: 0.4rem;
 }
 
-.formGroup input,
+.formGroup input:not([type='checkbox']),
 .formGroup textarea,
 .formGroup select {
   width: 100%;
-  padding: 0.55rem 0.75rem;
-  font-size: 1rem;
-  font-family: var(--font-body);
+  min-height: 2.75rem;
+  padding: 0.55rem 0.8rem;
+  font-size: 1.02rem;
   color: var(--vad-ink);
-  border: 1px solid var(--vad-border);
-  border-radius: var(--vad-radius);
   background: var(--vad-surface);
-  transition: border-color 0.2s, box-shadow 0.2s;
+  border: 1px solid var(--vad-border-strong);
+  border-radius: var(--vad-radius);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.formGroup input::placeholder,
+.formGroup textarea::placeholder {
+  color: var(--vad-faint);
+}
+
+.formGroup input:not([type='checkbox']):hover,
+.formGroup textarea:hover,
+.formGroup select:hover {
+  border-color: #bfb6c5;
 }
 
 .formGroup input:focus,
 .formGroup textarea:focus,
 .formGroup select:focus {
   outline: none;
-  border-color: var(--vad-teal);
+  border-color: var(--vad-teal-ink);
   box-shadow: 0 0 0 3px var(--vad-teal-soft);
 }
 
-.formGroup input[type='checkbox'] {
-  width: auto;
-  margin-right: 0.5rem;
-  accent-color: var(--vad-primary);
-  vertical-align: middle;
-}
-
-.checkboxLabel {
-  display: flex;
-  align-items: center;
-  font-weight: 500;
-  cursor: pointer;
-  margin-bottom: 0;
+.formGroup select {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236c6571' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
 }
 
 .formGroup textarea {
-  min-height: 200px;
+  min-height: 12rem;
   resize: vertical;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
-.formActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
+/* Title field reads as the headline of the record */
+.formGroup input#title,
+.formGroup input#name {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
 }
 
-.submitButton {
-  display: inline-flex;
+.checkboxLabel {
+  display: inline-flex !important;
   align-items: center;
-  justify-content: center;
-  background: var(--vad-primary);
-  color: #fff;
-  border: none;
-  padding: 0.65rem 1.25rem;
-  font-size: 1rem;
+  gap: 0.65rem;
+  padding: 0.7rem 0.85rem;
   font-weight: 600;
-  font-family: var(--font-body);
+  border: 1px solid var(--vad-border-strong);
   border-radius: var(--vad-radius);
   cursor: pointer;
-  box-shadow: var(--vad-shadow);
-  transition: background 0.2s, transform 0.1s;
+  align-self: flex-start;
 }
 
-.submitButton:hover {
-  background: var(--vad-primary-hover);
-  color: #fff;
+.checkboxLabel:hover {
+  border-color: var(--vad-ink-2);
 }
 
-.submitButton:focus-visible {
-  outline: 2px solid var(--vad-teal);
-  outline-offset: 2px;
+.checkboxLabel input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--vad-primary);
 }
 
 .error {
-  color: var(--vad-danger);
-  margin-top: 1rem;
-  font-size: 0.9rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.95rem;
   font-weight: 500;
-  padding: 0.5rem 0.75rem;
-  background: rgba(200, 35, 51, 0.08);
+  color: #8f1a28;
+  background: var(--vad-danger-soft);
+  border: 1px solid rgba(198, 40, 57, 0.25);
   border-radius: var(--vad-radius);
-  border: 1px solid rgba(200, 35, 51, 0.25);
 }
 
 .loading,
 .errorPage {
-  max-width: 40rem;
-  margin: 2rem auto;
-  padding: 1.5rem;
+  max-width: 32rem;
+  margin: 3rem auto;
+  padding: 2rem 1.5rem;
   text-align: center;
-  color: var(--vad-muted);
   font-size: 1rem;
+  color: var(--vad-muted);
   background: var(--vad-surface);
   border: 1px solid var(--vad-border);
   border-radius: var(--vad-radius-lg);
 }
 
 .errorPage {
-  color: var(--vad-danger);
-  background: rgba(200, 35, 51, 0.06);
+  color: #8f1a28;
 }
 
-@media (min-width: 480px) {
-  .container {
-    padding: 1.75rem 1.75rem 2.25rem;
-  }
+.errorPage a {
+  display: inline-block;
+  margin-top: 0.75rem;
+  font-weight: 600;
 }

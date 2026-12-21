@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
+import Icon from "@/components/Icon";
 import {
   FORM230_STATUS_LABEL,
   FORM230_STATUSES,
@@ -8,6 +9,7 @@ import {
   type Form230Status,
 } from "@/lib/form230-config";
 import type { Form230ListRow } from "@/lib/form230-config";
+import ui from "@/styles/ui.module.css";
 import styles from "./form230.module.css";
 
 async function downloadPost(url: string, body: object, fallbackName: string) {
@@ -30,6 +32,8 @@ async function downloadPost(url: string, body: object, fallbackName: string) {
   URL.revokeObjectURL(a.href);
 }
 
+type Busy = "xml" | "zip" | "excel" | "status" | null;
+
 export default function Form230ListPage() {
   const defaultYear = form230TaxYear();
   const [taxYear, setTaxYear] = useState(defaultYear);
@@ -37,9 +41,10 @@ export default function Form230ListPage() {
   const [rows, setRows] = useState<Form230ListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [nrBorderou, setNrBorderou] = useState("1");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Busy>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,7 +57,7 @@ export default function Form230ListPage() {
       setRows(data.rows ?? []);
       setSelected({});
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Eroare");
+      setError(e instanceof Error ? e.message : "Nu am putut încărca formularele.");
     } finally {
       setLoading(false);
     }
@@ -66,104 +71,165 @@ export default function Form230ListPage() {
     () => Object.entries(selected).filter(([, v]) => v).map(([id]) => id),
     [selected]
   );
+  const allOn = rows.length > 0 && selectedIds.length === rows.length;
+  const someOn = selectedIds.length > 0 && !allOn;
 
   const yearOptions = [defaultYear + 1, defaultYear, defaultYear - 1, defaultYear - 2];
 
+  const run = async (kind: Exclude<Busy, null>, fn: () => Promise<void>, done?: string) => {
+    setBusy(kind);
+    setError("");
+    setNotice("");
+    try {
+      await fn();
+      if (done) setNotice(done);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Operația a eșuat.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const none = selectedIds.length === 0;
+  const n = selectedIds.length;
+  const nLabel = n === 1 ? "1 formular" : `${n} formulare`;
+
   return (
-    <AdminLayout title="Formular 230">
-      <div className={styles.wrap}>
-        <p className={styles.intro}>
-          Formularele primite pe site. CNP-ul este mascat în listă. Datele complete apar doar în
-          detaliu, după autentificare. Exportul Excel conține CNP-ul întreg — tratează fișierul ca
-          document intern.
-        </p>
-        <div className={styles.filters}>
-          <div className={styles.field}>
-            <label htmlFor="taxYear">An fiscal</label>
-            <select
-              id="taxYear"
-              value={taxYear}
-              onChange={(e) => setTaxYear(Number(e.target.value))}
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="status">Status</label>
-            <select
-              id="status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as Form230Status | "all")}
-            >
-              <option value="all">Toate</option>
-              {FORM230_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {FORM230_STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
-          </div>
+    <AdminLayout title="Formular 230" bottomBar>
+      <header className={ui.pageHeader}>
+        <div className={ui.pageHeaderText}>
+          <h1 className={ui.pageTitle}>
+            Formular 230
+            {!loading && !error ? (
+              <span className={ui.pageTitleCount}>
+                {rows.length === 1 ? "1 formular" : `${rows.length} formulare`}
+              </span>
+            ) : null}
+          </h1>
+          <p className={ui.pageLead}>
+            Cererile de redirecționare primite pe site. CNP-ul e mascat în listă și apare întreg doar
+            în detaliu și în exportul Excel, așa că tratează fișierele ca documente interne.
+          </p>
         </div>
-        {error ? <p className={styles.error}>{error}</p> : null}
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
+        <div className={styles.yearField}>
+          <label htmlFor="taxYear" className={ui.label}>
+            An fiscal
+          </label>
+          <select
+            id="taxYear"
+            className={ui.input}
+            value={taxYear}
+            onChange={(e) => setTaxYear(Number(e.target.value))}
+          >
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
+      </header>
+
+      <div className={styles.chips} role="group" aria-label="Filtrează după status">
+        {(["all", ...FORM230_STATUSES] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={`${styles.chip} ${status === s ? styles.chipOn : ""}`}
+            aria-pressed={status === s}
+            onClick={() => setStatus(s)}
+          >
+            {s !== "all" ? <span className={`${styles.chipDot} ${styles[s]}`} aria-hidden /> : null}
+            {s === "all" ? "Toate" : FORM230_STATUS_LABEL[s]}
+          </button>
+        ))}
+      </div>
+
+      {error ? (
+        <div className={`${ui.banner} ${ui.bannerError} ${styles.message}`} role="alert">
+          {error}
+          <button type="button" className={ui.linkBtn} onClick={() => void load()}>
+            Reîncearcă
+          </button>
+        </div>
+      ) : null}
+      {notice ? (
+        <div className={`${ui.banner} ${ui.bannerSuccess} ${styles.message}`} role="status">
+          {notice}
+        </div>
+      ) : null}
+
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th className={styles.checkCol}>
+                <input
+                  type="checkbox"
+                  checked={allOn}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someOn;
+                  }}
+                  disabled={rows.length === 0}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    const next: Record<string, boolean> = {};
+                    if (on) for (const r of rows) next[r.id] = true;
+                    setSelected(next);
+                  }}
+                  aria-label="Selectează toate formularele"
+                />
+              </th>
+              <th>Contribuabil</th>
+              <th>CNP</th>
+              <th>Localitate</th>
+              <th>Durată</th>
+              <th>Status</th>
+              <th className={styles.right}>Primit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
               <tr>
-                <th>
-                  <input
-                    type="checkbox"
-                    checked={rows.length > 0 && selectedIds.length === rows.length}
-                    onChange={(e) => {
-                      const on = e.target.checked;
-                      const next: Record<string, boolean> = {};
-                      if (on) for (const r of rows) next[r.id] = true;
-                      setSelected(next);
-                    }}
-                    aria-label="Selectează tot"
-                  />
-                </th>
-                <th>Nume</th>
-                <th>CNP</th>
-                <th>Localitate</th>
-                <th>Durată</th>
-                <th>Status</th>
-                <th>Data</th>
-                <th />
+                <td colSpan={7} className={styles.stateCell}>
+                  <span className={ui.spinner} aria-hidden /> Se încarcă formularele…
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={8}>Se încarcă…</td>
-                </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td colSpan={8}>Nu există formulare pentru acest an.</td>
-                </tr>
-              ) : (
-                rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className={styles.stateCell}>
+                  {error
+                    ? "Formularele nu s-au putut încărca."
+                    : status === "all"
+                    ? `Niciun formular primit pentru anul fiscal ${taxYear}.`
+                    : `Niciun formular cu statusul „${FORM230_STATUS_LABEL[status]}” în ${taxYear}.`}
+                </td>
+              </tr>
+            ) : (
+              rows.map((r) => {
+                const on = Boolean(selected[r.id]);
+                return (
+                  <tr key={r.id} className={on ? styles.rowOn : undefined}>
+                    <td className={styles.checkCol}>
                       <input
                         type="checkbox"
-                        checked={Boolean(selected[r.id])}
-                        onChange={(e) =>
-                          setSelected((s) => ({ ...s, [r.id]: e.target.checked }))
-                        }
+                        checked={on}
+                        onChange={(e) => setSelected((s) => ({ ...s, [r.id]: e.target.checked }))}
                         aria-label={`Selectează ${r.nume} ${r.prenume}`}
                       />
                     </td>
                     <td>
-                      {r.nume} {r.prenume}
+                      <Link href={`/form230/${r.id}`} className={styles.nameLink}>
+                        {`${r.nume} ${r.prenume}`.trim() || "Fără nume"}
+                      </Link>
+                      {r.status === "cu_eroare" && r.errorNote ? (
+                        <span className={styles.errorNote}>{r.errorNote}</span>
+                      ) : null}
                     </td>
-                    <td className={styles.mono}>{r.cnpMasked}</td>
+                    <td className={ui.mono}>{r.cnpMasked}</td>
                     <td>
                       {r.localitate}
-                      {r.judet ? `, ${r.judet}` : ""}
+                      {r.judet ? <span className={styles.dim}>, {r.judet}</span> : null}
                     </td>
                     <td>{r.durationYears === "1" ? "1 an" : "2 ani"}</td>
                     <td>
@@ -171,121 +237,136 @@ export default function Form230ListPage() {
                         {FORM230_STATUS_LABEL[r.status]}
                       </span>
                     </td>
-                    <td>{new Date(r.createdAt).toLocaleDateString("ro-RO")}</td>
-                    <td>
-                      <Link href={`/form230/${r.id}`}>Detaliu</Link>
+                    <td className={`${styles.right} ${styles.dim}`}>
+                      {new Date(r.createdAt).toLocaleDateString("ro-RO")}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div
+        className={`${styles.bulkBar} ${none ? styles.bulkBarIdle : ""}`}
+        role="region"
+        aria-label="Acțiuni pentru formularele selectate"
+      >
+        <div className={styles.bulkCount} role="status">
+          {none ? (
+            "Bifează formulare din tabel pentru export"
+          ) : (
+            <>
+              <strong>{nLabel}</strong> selectate
+              <button type="button" className={styles.bulkClear} onClick={() => setSelected({})}>
+                Deselectează
+              </button>
+            </>
+          )}
         </div>
 
-        <div className={styles.footerBar}>
-          <span>{selectedIds.length} selectate</span>
-          <div className={styles.field}>
-            <label htmlFor="nrBorderou">Nr. borderou</label>
-            <input
-              id="nrBorderou"
-              value={nrBorderou}
-              onChange={(e) => setNrBorderou(e.target.value)}
-            />
+        <div className={styles.bulkGroups}>
+          <div className={styles.bulkGroup}>
+            <label className={styles.borderou}>
+              <span>Nr. borderou</span>
+              <input
+                value={nrBorderou}
+                onChange={(e) => setNrBorderou(e.target.value)}
+                inputMode="numeric"
+                size={4}
+              />
+            </label>
+            <button
+              type="button"
+              className={`${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`}
+              disabled={busy != null || none}
+              title="Descarcă fișierul XML pentru ANAF și marchează formularele ca incluse în borderou"
+              onClick={() =>
+                void run(
+                  "xml",
+                  async () => {
+                    await downloadPost(
+                      "/api/form230/export-xml",
+                      { ids: selectedIds, nrBorderou, markIncluded: true },
+                      "B230.xml"
+                    );
+                    await load();
+                  },
+                  `XML-ul B230 a fost descărcat; ${nLabel} marcate „Inclus în borderou”.`
+                )
+              }
+            >
+              {busy === "xml" ? <span className={ui.spinner} aria-hidden /> : <Icon name="download" size={16} />}
+              XML B230
+            </button>
           </div>
-          <button
-            type="button"
-            className={styles.primaryButton}
-            disabled={busy || selectedIds.length === 0}
-            onClick={async () => {
-              setBusy(true);
-              setError("");
-              try {
-                await downloadPost(
-                  "/api/form230/export-xml",
-                  { ids: selectedIds, nrBorderou, markIncluded: true },
-                  "B230.xml"
+
+          <div className={styles.bulkGroup}>
+            <button
+              type="button"
+              className={`${ui.btn} ${ui.btnSm} ${styles.darkBtn}`}
+              disabled={busy != null || none}
+              onClick={() =>
+                void run("zip", () =>
+                  downloadPost("/api/form230/export-zip", { ids: selectedIds }, "pdf.zip")
+                )
+              }
+            >
+              {busy === "zip" ? <span className={ui.spinner} aria-hidden /> : <Icon name="download" size={16} />}
+              PDF-uri (ZIP)
+            </button>
+            <button
+              type="button"
+              className={`${ui.btn} ${ui.btnSm} ${styles.darkBtn}`}
+              disabled={busy != null || none}
+              onClick={() =>
+                void run("excel", () =>
+                  downloadPost("/api/form230/export-excel", { ids: selectedIds }, "formular230.xlsx")
+                )
+              }
+            >
+              {busy === "excel" ? <span className={ui.spinner} aria-hidden /> : <Icon name="download" size={16} />}
+              Excel verificare
+            </button>
+          </div>
+
+          <div className={styles.bulkGroup}>
+            <label className={ui.srOnly} htmlFor="bulkStatus">
+              Schimbă statusul formularelor selectate
+            </label>
+            <select
+              id="bulkStatus"
+              className={styles.darkSelect}
+              disabled={busy != null || none}
+              defaultValue=""
+              onChange={(e) => {
+                const next = e.target.value as Form230Status | "";
+                e.target.value = "";
+                if (!next) return;
+                void run(
+                  "status",
+                  async () => {
+                    const res = await fetch("/api/form230/status", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ ids: selectedIds, status: next }),
+                    });
+                    if (!res.ok) throw new Error("Nu am putut actualiza statusul.");
+                    await load();
+                  },
+                  `${nLabel} marcate „${FORM230_STATUS_LABEL[next]}”.`
                 );
-                await load();
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "XML eșuat");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Generează XML B230
-          </button>
-          <button
-            type="button"
-            className={styles.ghostButton}
-            disabled={busy || selectedIds.length === 0}
-            onClick={async () => {
-              setBusy(true);
-              setError("");
-              try {
-                await downloadPost("/api/form230/export-zip", { ids: selectedIds }, "pdf.zip");
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "ZIP eșuat");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            ZIP PDF-uri
-          </button>
-          <button
-            type="button"
-            className={styles.ghostButton}
-            disabled={busy || selectedIds.length === 0}
-            onClick={async () => {
-              setBusy(true);
-              setError("");
-              try {
-                await downloadPost(
-                  "/api/form230/export-excel",
-                  { ids: selectedIds },
-                  "formular230.xlsx"
-                );
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Excel eșuat");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            Excel verificare
-          </button>
-          <select
-            disabled={busy || selectedIds.length === 0}
-            defaultValue=""
-            onChange={async (e) => {
-              const next = e.target.value as Form230Status | "";
-              e.target.value = "";
-              if (!next) return;
-              setBusy(true);
-              setError("");
-              try {
-                const res = await fetch("/api/form230/status", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ ids: selectedIds, status: next }),
-                });
-                if (!res.ok) throw new Error("Nu am putut actualiza statusul.");
-                await load();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Eroare status");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <option value="">Marchează ca…</option>
-            {FORM230_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {FORM230_STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
+              }}
+            >
+              <option value="">Schimbă statusul…</option>
+              {FORM230_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {FORM230_STATUS_LABEL[s]}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
     </AdminLayout>

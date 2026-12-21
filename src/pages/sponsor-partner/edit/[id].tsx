@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import EditorFrame, { type EditorSaveState } from "@/components/EditorFrame";
 import AdminLayout from "@/components/AdminLayout";
 import EntityImageEditor from "@/components/EntityImageEditor";
 import form from "@/styles/form.module.css";
@@ -15,10 +16,6 @@ interface Row {
   role: "sponsor" | "partner";
   sortKey: number;
   logoUrl?: string;
-}
-
-function formatSavedTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function EditSponsorPartner() {
@@ -131,41 +128,10 @@ export default function EditSponsorPartner() {
     }
   };
 
-  const statusLine = (() => {
-    if (saveStatus === "saving") {
-      return <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaving}`}>Se salvează…</span>;
-    }
-    if (saveStatus === "error") {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusError}`}>
-          {errorMessage}
-          <button type="button" className={pe.retryBtn} onClick={() => retry()}>
-            Reîncearcă
-          </button>
-        </span>
-      );
-    }
-    if (saveStatus === "saved" && lastSavedAt != null) {
-      return (
-        <span className={`${pe.toolbarStatus} ${pe.toolbarStatusSaved}`}>
-          Salvat la {formatSavedTime(lastSavedAt)}
-        </span>
-      );
-    }
-    if (dirty) {
-      return (
-        <span className={pe.toolbarStatus}>
-          Modificări nesalvate — se salvează automat după ce încetezi să tastezi.
-        </span>
-      );
-    }
-    return <span className={pe.toolbarStatus}>Totul e salvat.</span>;
-  })();
-
   if (isLoading) {
     return (
       <AdminLayout title="Sponsor / partener">
-        <div className={form.loading}>Se încarcă…</div>
+        <div className={form.loading} role="status">Se încarcă…</div>
       </AdminLayout>
     );
   }
@@ -174,7 +140,8 @@ export default function EditSponsorPartner() {
     return (
       <AdminLayout title="Sponsor / partener">
         <div className={form.errorPage} role="alert">
-          {loadError}
+          <p>{loadError}</p>
+          <Link href="/#sponsors">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
@@ -184,89 +151,89 @@ export default function EditSponsorPartner() {
     return (
       <AdminLayout title="Sponsor / partener">
         <div className={form.errorPage} role="alert">
-          Înregistrare inexistentă.
+          <p>Înregistrare inexistentă.</p>
+          <Link href="/#sponsors">Înapoi la listă</Link>
         </div>
       </AdminLayout>
     );
   }
 
-  const saveDisabled =
-    manualBusy || saveStatus === "saving" || (!dirty && saveStatus !== "error");
+  const save: EditorSaveState = {
+    dirty,
+    status: saveStatus,
+    errorMessage,
+    lastSavedAt,
+    retry,
+    manualBusy,
+  };
+  const isPartner = role === "partner";
 
   return (
-    <AdminLayout title="Sponsor / partener">
-      <div className={pe.pageWrap}>
-        <div className={pe.toolbar} role="region" aria-label="Salvare">
-          {statusLine}
-          <div className={pe.toolbarActions}>
-            <Link href="/" className={pe.linkQuiet}>
-              ← Listă
-            </Link>
-            <Link href="/sponsor-partner/create?role=sponsor" className={pe.linkQuiet}>
-              + Sponsor nou
-            </Link>
-            <Link href="/sponsor-partner/create?role=partner" className={pe.linkQuiet}>
-              + Partener nou
-            </Link>
-            <button
-              type="submit"
-              form="vad-sponsor-form"
-              className={pe.saveNowBtn}
-              disabled={saveDisabled}
-            >
-              {manualBusy || saveStatus === "saving" ? "Se salvează…" : "Salvează acum"}
-            </button>
-          </div>
-        </div>
-
-        <h1 className={pe.heroTitle} style={{ marginBottom: "1rem" }}>
-          Sponsor / partener
-          <span
-            style={{
-              fontWeight: 500,
-              fontSize: "0.85rem",
-              color: "var(--vad-muted)",
-              marginLeft: "0.5rem",
-            }}
-          >
-            #{numericId}
-          </span>
-        </h1>
-
-        <div className={pe.layoutGrid}>
-          <form
-            id="vad-sponsor-form"
-            className={pe.formCard}
-            onSubmit={(e) => void onManualSave(e)}
-          >
-            <div className={form.form}>
+    <AdminLayout title={name.trim() || (isPartner ? "Partener" : "Sponsor")} activeNav={isPartner ? "partners" : "sponsors"}>
+      <EditorFrame
+        section={
+          isPartner
+            ? { label: "Parteneri", href: "/#partners" }
+            : { label: "Sponsori", href: "/#sponsors" }
+        }
+        kind={isPartner ? "Partener" : "Sponsor"}
+        id={numericId}
+        title={name}
+        untitled="Fără nume"
+        formId="vad-sponsor-form"
+        save={save}
+        newLinks={[
+          { href: "/sponsor-partner/create?role=sponsor", label: "un sponsor nou" },
+          { href: "/sponsor-partner/create?role=partner", label: "un partener nou" },
+        ]}
+        asideLabel="Logo"
+        aside={
+          <EntityImageEditor
+            entity="sponsor_partner"
+            id={numericId}
+            logoUrl={row.logoUrl}
+            onUpdate={refetchRow}
+          />
+        }
+      >
+        <form id="vad-sponsor-form" onSubmit={(e) => void onManualSave(e)}>
+          <div className={form.form}>
+            <div className={form.formGroup}>
+              <label htmlFor="name">Nume afișat pe site</label>
+              <input
+                type="text"
+                id="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="ex. denumirea firmei sau a asociației"
+                autoComplete="off"
+              />
+            </div>
+            <div className={form.formGroup}>
+              <label htmlFor="role">Apare în lista</label>
+              <select
+                id="role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as "sponsor" | "partner")}
+              >
+                <option value="sponsor">Sponsori (grila de sus pe /parteneri)</option>
+                <option value="partner">Parteneri (grila de jos pe /parteneri)</option>
+              </select>
+            </div>
+            <div className={pe.fieldRow}>
               <div className={form.formGroup}>
-                <label htmlFor="name">Nume (afișat pe site)</label>
+                <label htmlFor="websiteUrl">Site web (opțional)</label>
                 <input
-                  type="text"
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="ex. Denumire firmă sau asociație"
-                  autoComplete="off"
+                  type="url"
+                  id="websiteUrl"
+                  value={websiteUrl}
+                  onChange={(e) => setWebsiteUrl(e.target.value)}
+                  placeholder="https://…"
                 />
-                <span className={pe.fieldHint}>
-                  Alege dacă e în lista de sponsori sau parteneri mai jos.
-                </span>
+                <span className={pe.fieldHint}>Dacă lipsește, https:// se adaugă la salvare.</span>
               </div>
               <div className={form.formGroup}>
-                <label htmlFor="role">Afișare</label>
-                <select
-                  id="role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as "sponsor" | "partner")}
-                >
-                  <option value="sponsor">Sponsori (grila de sus pe site)</option>
-                  <option value="partner">Parteneri (grila de jos)</option>
-                </select>
-              </div>
-              <div className={form.formGroup}>
-                <label htmlFor="sortKey">Ordine în listă</label>
+                <label htmlFor="sortKey">Poziție în listă</label>
                 <input
                   type="number"
                   id="sortKey"
@@ -283,37 +250,12 @@ export default function EditSponsorPartner() {
                   min={0}
                   step={1}
                 />
-                <span className={pe.fieldHint}>Numere mai mici apar primii. La fel ca pe pagina publică /parteneri.</span>
-              </div>
-              <div className={form.formGroup}>
-                <label htmlFor="websiteUrl">Site web (opțional)</label>
-                <input
-                  type="url"
-                  id="websiteUrl"
-                  value={websiteUrl}
-                  onChange={(e) => setWebsiteUrl(e.target.value)}
-                  placeholder="https://…"
-                />
-                <span className={pe.fieldHint}>
-                  Dacă lipsește protocolul, se adaugă https:// la salvare.
-                </span>
+                <span className={pe.fieldHint}>Numerele mici apar primele.</span>
               </div>
             </div>
-          </form>
-
-          <aside className={pe.sideCard} aria-label="Logo">
-            <p className={pe.sideCardHint}>
-              Logo pe site. Textul din stânga are salvare automată după ce încetezi să tastezi.
-            </p>
-            <EntityImageEditor
-              entity="sponsor_partner"
-              id={numericId}
-              logoUrl={row.logoUrl}
-              onUpdate={refetchRow}
-            />
-          </aside>
-        </div>
-      </div>
+          </div>
+        </form>
+      </EditorFrame>
     </AdminLayout>
   );
 }

@@ -1,26 +1,50 @@
-@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@700&family=Source+Sans+3:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@600;700;800&family=Source+Sans+3:wght@400;500;600;700&display=swap');
 
 :root {
-  /* Aligned with https://vaajutamdindej.ro (theme #cb0069, CTA/brand pinks and teal) */
+  /* Brand, aligned with https://vaajutamdindej.ro (theme #cb0069, pink CTA, teal) */
   --vad-primary: #e20074;
-  --vad-primary-hover: #cb0068;
+  --vad-primary-hover: #c40064;
+  --vad-primary-ink: #b8005e;
   --vad-primary-soft: rgba(226, 0, 116, 0.08);
+  --vad-primary-softer: rgba(226, 0, 116, 0.045);
+  --vad-rail: #c2006a;
+  --vad-rail-deep: #a3005a;
   --vad-teal: #00cee2;
   --vad-teal-hover: #00b9cb;
-  --vad-teal-soft: rgba(0, 206, 226, 0.12);
+  --vad-teal-ink: #00778a;
+  --vad-teal-soft: rgba(0, 206, 226, 0.14);
+
+  /* Neutrals: slightly cool, with a whisper of the brand pink */
   --vad-surface: #ffffff;
-  --vad-canvas: #f8f9fa;
-  --vad-ink: #212529;
-  --vad-muted: #6c757d;
-  --vad-border: #e9ecef;
-  --vad-danger: #c82333;
-  --vad-danger-hover: #a01d29;
-  --vad-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
-  --vad-radius: 4px;
-  --vad-radius-lg: 8px;
+  --vad-canvas: #f5f3f6;
+  --vad-sunken: #faf9fb;
+  --vad-ink: #1f1a22;
+  --vad-ink-2: #3c3540;
+  --vad-muted: #6c6571;
+  --vad-faint: #9a93a0;
+  --vad-border: #e6e1e9;
+  --vad-border-strong: #d3ccd8;
+
+  --vad-danger: #c62839;
+  --vad-danger-hover: #a51f2f;
+  --vad-danger-soft: rgba(198, 40, 57, 0.08);
+  --vad-success: #0f7a5c;
+  --vad-success-soft: rgba(15, 122, 92, 0.09);
+  --vad-warn: #9a5b00;
+  --vad-warn-soft: rgba(214, 140, 0, 0.12);
+
+  --vad-radius-sm: 6px;
+  --vad-radius: 8px;
+  --vad-radius-lg: 12px;
+  --vad-shadow: 0 1px 2px rgba(31, 26, 34, 0.06);
+  --vad-shadow-pop: 0 18px 48px rgba(31, 26, 34, 0.18), 0 2px 6px rgba(31, 26, 34, 0.08);
+
   --font-heading: 'Public Sans', system-ui, sans-serif;
   --font-body: 'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif;
-  --max-content: 1100px;
+
+  --sidebar-w: 15.5rem;
+  --max-content: 72rem;
+  --topbar-h: 3.5rem;
 }
 
 * {
@@ -35,12 +59,6 @@ body {
   min-height: 100%;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
 body {
   font-family: var(--font-body);
   font-size: 1rem;
@@ -49,6 +67,7 @@ body {
   color: var(--vad-ink);
   background: var(--vad-canvas);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
@@ -57,31 +76,51 @@ h3,
 h4 {
   font-family: var(--font-heading);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--vad-ink);
+  letter-spacing: -0.015em;
 }
 
 a {
-  color: var(--vad-primary);
+  color: var(--vad-primary-ink);
   text-decoration: none;
-  transition: color 0.2s ease;
 }
 
 a:hover {
   color: var(--vad-primary-hover);
 }
 
-a:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--vad-teal);
+:focus-visible {
+  outline: 2px solid var(--vad-teal-ink);
   outline-offset: 2px;
 }
 
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
 button {
-  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+img {
+  max-width: 100%;
 }
 
 ::selection {
-  background: var(--vad-primary-soft);
+  background: rgba(226, 0, 116, 0.16);
   color: var(--vad-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

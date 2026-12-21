@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
+import Icon from "@/components/Icon";
+import ui from "@/styles/ui.module.css";
 import styles from "./facebook.module.css";
 
 type FacebookRow = {
@@ -150,126 +152,185 @@ export default function FacebookImportPage() {
     }
   };
 
+  const unsyncedCount = availableIds.length;
+
   return (
-    <AdminLayout title="Import Facebook">
-      <div className={styles.wrap}>
-        <p className={styles.intro}>
-          Postări recente de pe pagina Facebook <strong>VoluntariDejeni</strong>. Bifează ce vrei pe
-          site — nimic nu se importă automat. După import poți edita titlul, textul și imaginile ca
-          la orice noutate.
-        </p>
-
-        <div className={styles.toolbar}>
-          <span className={styles.status}>
-            {loading ? "Se încarcă postările…" : `${posts.length} postări încărcate`}
-          </span>
-          <div className={styles.toolbarActions}>
-            <button type="button" className={styles.ghostButton} onClick={selectUnsynced} disabled={availableIds.length === 0}>
-              Selectează neimportate
-            </button>
-            <Link href="/" className={styles.ghostButton}>
-              Înapoi la panou
-            </Link>
-          </div>
+    <AdminLayout title="Import Facebook" bottomBar>
+      <header className={ui.pageHeader}>
+        <div className={ui.pageHeaderText}>
+          <h1 className={ui.pageTitle}>Import din Facebook</h1>
+          <p className={ui.pageLead}>
+            Postările recente de pe pagina <strong>VoluntariDejeni</strong>. Bifează ce vrei să apară
+            pe site; nimic nu se importă automat. După import le poți edita ca pe orice noutate.
+          </p>
         </div>
+        <div className={ui.pageActions}>
+          <button
+            type="button"
+            className={`${ui.btn} ${ui.btnSecondary}`}
+            onClick={selectUnsynced}
+            disabled={unsyncedCount === 0}
+          >
+            {unsyncedCount > MAX_IMPORT
+              ? `Selectează primele ${MAX_IMPORT} neimportate`
+              : "Selectează toate neimportate"}
+          </button>
+        </div>
+      </header>
 
-        {error ? <div className={styles.error}>{error}</div> : null}
+      <div className={styles.messages}>
+        {error ? (
+          <div className={`${ui.banner} ${ui.bannerError}`} role="alert">
+            {error}
+          </div>
+        ) : null}
         {successIds.length > 0 || successSkipped > 0 ? (
-          <div className={styles.success}>
+          <div className={`${ui.banner} ${ui.bannerSuccess}`} role="status">
             {successIds.length > 0 ? (
-              <>
-                Importate {successIds.length} postări. Editează:{" "}
+              <span>
+                {successIds.length === 1 ? "Am importat o postare." : `Am importat ${successIds.length} postări.`}{" "}
+                Deschide în editor:{" "}
                 {successIds.map((id, i) => (
                   <span key={id}>
                     {i > 0 ? ", " : null}
                     <Link href={`/post/edit/${id}`}>#{id}</Link>
                   </span>
                 ))}
-                {successSkipped > 0 ? ". " : "."}
-              </>
+              </span>
             ) : null}
-            {successSkipped > 0 ? `Sărite (deja pe site): ${successSkipped}.` : null}
+            {successSkipped > 0 ? <span>{successSkipped} erau deja pe site și au fost sărite.</span> : null}
           </div>
         ) : null}
+      </div>
 
-        {loading ? (
-          <p className={styles.status}>Se citesc postările de pe Facebook…</p>
-        ) : posts.length === 0 ? (
-          <p className={styles.status}>Nu am găsit postări pe pagină.</p>
-        ) : (
-          <div className={styles.list}>
-            {posts.map((post) => (
-              <article
-                key={post.id}
-                className={`${styles.card} ${post.alreadySynced ? styles.cardSynced : ""}`}
-              >
-                <div className={styles.checkWrap}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selected[post.id])}
-                    disabled={post.alreadySynced}
-                    onChange={() => toggle(post.id, post.alreadySynced)}
-                    aria-label={`Selectează ${post.title}`}
-                  />
-                </div>
-                {post.picture ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className={styles.thumb} src={post.picture} alt="" />
-                ) : (
-                  <div className={styles.thumbPlaceholder} aria-hidden />
-                )}
-                <div className={styles.body}>
-                  <h2>{post.title}</h2>
-                  <p className={styles.excerpt}>{post.excerpt}</p>
-                  <div className={styles.meta}>
-                    <span>
-                      {new Date(post.createdTime).toLocaleString("ro-RO", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
+      {loading ? (
+        <div className={styles.grid} aria-busy="true">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className={`${styles.card} ${styles.cardSkeleton}`}>
+              <div className={styles.media} />
+              <div className={styles.body}>
+                <span className={styles.skel} style={{ width: "70%" }} />
+                <span className={styles.skel} style={{ width: "95%" }} />
+                <span className={styles.skel} style={{ width: "50%" }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : posts.length === 0 ? (
+        <div className={`${ui.panel} ${ui.empty}`}>
+          <span className={ui.emptyTitle}>Nicio postare găsită</span>
+          {error
+            ? "Legătura cu Facebook nu a mers. Verifică tokenul paginii din setările serverului."
+            : "Pagina de Facebook nu are postări publice recente."}
+        </div>
+      ) : (
+        <>
+          <ul className={styles.grid}>
+            {posts.map((post) => {
+              const on = Boolean(selected[post.id]);
+              return (
+                <li
+                  key={post.id}
+                  className={`${styles.card} ${on ? styles.cardSelected : ""} ${
+                    post.alreadySynced ? styles.cardSynced : ""
+                  }`}
+                >
+                  <label className={styles.media}>
+                    {post.picture ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={post.picture} alt="" loading="lazy" />
+                    ) : (
+                      <span className={styles.noImage}>
+                        <Icon name="image" size={26} />
+                        fără imagine
+                      </span>
+                    )}
+                    <span className={styles.checkWrap}>
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={post.alreadySynced}
+                        onChange={() => toggle(post.id, post.alreadySynced)}
+                        aria-label={`Selectează: ${post.title}`}
+                      />
                     </span>
-                    <a href={post.permalink} target="_blank" rel="noopener noreferrer">
-                      Deschide pe Facebook
-                    </a>
                     {post.alreadySynced ? (
-                      post.sitePostId ? (
-                        <Link href={`/post/edit/${post.sitePostId}`} className={styles.badge}>
-                          Deja pe site
-                        </Link>
-                      ) : (
-                        <span className={styles.badge}>Deja pe site</span>
-                      )
+                      <span className={styles.syncedFlag}>
+                        <Icon name="check" size={14} />
+                        Deja pe site
+                      </span>
                     ) : null}
+                  </label>
+                  <div
+                    className={styles.body}
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("a")) return;
+                      toggle(post.id, post.alreadySynced);
+                    }}
+                  >
+                    <h2 className={styles.cardTitle}>{post.title}</h2>
+                    <p className={styles.excerpt}>{post.excerpt}</p>
+                    <div className={styles.meta}>
+                      <time dateTime={post.createdTime}>
+                        {new Date(post.createdTime).toLocaleString("ro-RO", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                      <span className={styles.metaLinks}>
+                        {post.alreadySynced && post.sitePostId ? (
+                          <Link href={`/post/edit/${post.sitePostId}`}>Editează pe site</Link>
+                        ) : null}
+                        <a href={post.permalink} target="_blank" rel="noopener noreferrer">
+                          Facebook
+                          <Icon name="external" size={13} />
+                        </a>
+                      </span>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
+                </li>
+              );
+            })}
+          </ul>
+          {nextCursor ? (
+            <div className={styles.more}>
+              <button
+                type="button"
+                className={`${ui.btn} ${ui.btnSecondary}`}
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+              >
+                {loadingMore ? <span className={ui.spinner} aria-hidden /> : null}
+                {loadingMore ? "Se încarcă…" : "Încarcă postări mai vechi"}
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
 
-        {nextCursor ? (
+      <div className={styles.actionBar} role="region" aria-label="Import">
+        <span className={styles.actionCount} role="status">
+          {selectedIds.length === 0 ? (
+            "Nicio postare selectată"
+          ) : (
+            <>
+              <strong>{selectedIds.length}</strong> din max. {MAX_IMPORT} selectate
+            </>
+          )}
+        </span>
+        <div className={styles.actionButtons}>
+          {selectedIds.length > 0 ? (
+            <button type="button" className={`${ui.btn} ${ui.btnQuiet}`} onClick={() => setSelected({})}>
+              Deselectează
+            </button>
+          ) : null}
           <button
             type="button"
-            className={styles.ghostButton}
-            onClick={() => void loadMore()}
-            disabled={loadingMore}
-          >
-            {loadingMore ? "Se încarcă…" : "Încarcă mai multe"}
-          </button>
-        ) : null}
-
-        <div className={styles.footerBar}>
-          <span className={styles.status}>
-            {selectedIds.length === 0
-              ? "Nicio postare selectată"
-              : `${selectedIds.length} postări selectate (max. ${MAX_IMPORT} odată)`}
-          </span>
-          <button
-            type="button"
-            className={styles.primaryButton}
+            className={`${ui.btn} ${ui.btnPrimary}`}
             onClick={() => void importSelected()}
             disabled={importing || selectedIds.length === 0}
           >
+            {importing ? <span className={ui.spinner} aria-hidden /> : null}
             {importing ? "Se importă…" : "Importă pe site"}
           </button>
         </div>
