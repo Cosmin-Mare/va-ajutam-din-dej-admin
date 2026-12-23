@@ -61,7 +61,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 18px">${richText(p)}</p>`).join("\
 </td></tr>
 ${posts ? `<tr><td style="padding:8px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${posts}</table></td></tr>` : ""}
 <tr><td style="padding:20px 32px 28px;border-top:1px solid #eadfe5;${FONT};font-size:13px;line-height:1.6;color:#6c5a65">
-Primești acest e-mail pentru că te-ai abonat pe <a href="${SITE_URL}" style="color:#6c5a65">vaajutamdindej.ro</a>.
+Primești acest e-mail pentru că ai fost de acord să primești noutăți de la <a href="${SITE_URL}" style="color:#6c5a65">Vă Ajutăm din Dej</a>.
 <a href="${esc(unsubscribe)}" style="color:#6c5a65">Dezabonează-te</a><br>
 ${ORG}, ${ORG_ADDRESS}
 </td></tr>
@@ -74,7 +74,7 @@ ${ORG}, ${ORG_ADDRESS}
     issue.subject,
     ...paragraphs,
     ...issue.posts.map((p) => [p.title, p.excerpt, p.url].filter(Boolean).join("\n")),
-    `--\nPrimești acest e-mail pentru că te-ai abonat pe vaajutamdindej.ro.\nDezabonare: ${unsubscribe}\n${ORG}, ${ORG_ADDRESS}`,
+    `--\nPrimești acest e-mail pentru că ai fost de acord să primești noutăți de la Vă Ajutăm din Dej.\nDezabonare: ${unsubscribe}\n${ORG}, ${ORG_ADDRESS}`,
   ].join("\n\n");
 
   return { html, text };

@@ -1,5 +1,5 @@
 import type { NextApiHandler, NextApiRequest, NextApiResponse } from "next";
-import { NewsletterError } from "@/lib/newsletter";
+import { NewsletterError } from "@/lib/newsletter-people";
 
 /** Shared by the newsletter routes: method check, and errors the page can show. */
 export function newsletterRoute(

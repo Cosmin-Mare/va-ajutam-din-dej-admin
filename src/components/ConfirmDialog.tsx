@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import ui from "@/styles/ui.module.css";
 import styles from "./ConfirmDialog.module.css";
 
@@ -24,6 +24,7 @@ export default function ConfirmDialog({
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const d = ref.current;
@@ -40,7 +41,7 @@ export default function ConfirmDialog({
     <dialog
       ref={ref}
       className={styles.dialog}
-      aria-labelledby="confirm-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
@@ -50,7 +51,7 @@ export default function ConfirmDialog({
       }}
     >
       <div className={styles.inner}>
-        <h2 id="confirm-title" className={styles.title}>
+        <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
         {body ? <div className={styles.body}>{body}</div> : null}

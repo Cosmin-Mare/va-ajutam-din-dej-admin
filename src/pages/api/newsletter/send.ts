@@ -1,6 +1,7 @@
-import { NewsletterError, sendBatch } from "@/lib/newsletter";
+import { sendBatch } from "@/lib/newsletter";
 import { newsletterRoute } from "@/lib/newsletter-api";
 import { createMailer, mailSettings } from "@/lib/newsletter-mail";
+import { NewsletterError } from "@/lib/newsletter-people";
 
 export const config = { maxDuration: 60 };
 

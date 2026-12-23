@@ -1,9 +1,10 @@
-import { listIssues, listSubscribers } from "@/lib/newsletter";
+import { listIssues } from "@/lib/newsletter";
 import { newsletterRoute } from "@/lib/newsletter-api";
 import { mailSettings } from "@/lib/newsletter-mail";
+import { listLists, listPeople } from "@/lib/newsletter-people";
 
 export default newsletterRoute("GET", async () => {
-  const [subscribers, issues] = await Promise.all([listSubscribers(), listIssues()]);
+  const [people, lists, issues] = await Promise.all([listPeople(), listLists(), listIssues()]);
   const { configured, from, replyTo } = mailSettings();
-  return { subscribers, issues, sender: { configured, from, replyTo } };
+  return { people, lists, issues, sender: { configured, from, replyTo } };
 });

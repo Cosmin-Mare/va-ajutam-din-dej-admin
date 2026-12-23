@@ -1,23 +1,29 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { FieldValue, getFirestore, Timestamp, type DocumentReference, type DocumentSnapshot } from "firebase-admin/firestore";
 import { adminGetPost } from "@/lib/firestore";
 import { getAdminApp } from "@/lib/firebase-admin";
+import { audienceLabel, EVERYONE, resolveAudience, type Audience, type Person } from "@/lib/newsletter-audience";
 import { renderIssue, SITE_URL, unsubscribeUrl, type IssueContent, type NewsletterPost } from "@/lib/newsletter-email";
 import { classifyFailure, failureLabel, type Mailer } from "@/lib/newsletter-mail";
+import {
+  ensureSaved, isDocId, isPersonId, line, listLists, loadPeople, NewsletterError, normalizeEmail, subscribersCol, toPerson, type PersonRow,
+} from "@/lib/newsletter-people";
 
 /**
- * Subscribers live in the collection the public site writes (its `src/lib/newsletter.ts`):
- * one document per address, whose id is a hash of the address. Older sign-ups have random
- * ids and no status; they count as subscribed until a hashed document exists.
- *
- * An issue goes draft → sending → sent. Its `recipients` are fixed when sending starts, and
- * each one is claimed before the email leaves, so nobody gets the same issue twice even if
- * two tabs send at once or a request dies half way.
+ * An issue is what the page calls a campaign. It goes draft → sending → sent. The people it
+ * goes to are fixed when sending starts, as they were confirmed, and each one is claimed
+ * before the email leaves, so nobody gets the same issue twice even if two tabs send at once
+ * or a request dies half way.
  */
 
 export type IssueStatus = "draft" | "sending" | "sent";
 export type Issue = IssueContent & {
   id: string;
+  /** Only for the people using the admin. It must never reach the email. */
+  name: string;
+  audience: Audience;
+  /** Who it went to, as it was called then. Null for drafts. */
+  sentTo: string | null;
   status: IssueStatus;
   tested: boolean;
   updatedAt: string | null;
@@ -26,14 +32,8 @@ export type Issue = IssueContent & {
   progress: Progress | null;
 };
 export type Progress = { pending: number; sent: number; failed: number; unknown: number; skipped: number };
-export type Subscriber = { email: string; status: "active" | "unsubscribed"; since: string | null };
-
-/** A message meant for the person using the admin. */
-export class NewsletterError extends Error {
-  constructor(message: string, readonly status = 400) {
-    super(message);
-  }
-}
+export type RecipientState = "pending" | "sending" | "sent" | "failed" | "unknown" | "skipped";
+export type ResultRow = { email: string; name: string; state: RecipientState };
 
 const MAX_POSTS = 6;
 const MAX_ATTEMPTS = 3;
@@ -41,71 +41,9 @@ const MAX_ATTEMPTS = 3;
 const CLAIM_EXPIRES_MS = 3 * 60_000;
 
 const db = () => getFirestore(getAdminApp());
-const subscribersCol = () => db().collection(process.env.FIRESTORE_NEWSLETTER_COLLECTION?.trim() || "newsletter_emails");
 const issuesCol = () => db().collection(process.env.FIRESTORE_NEWSLETTER_ISSUES_COLLECTION?.trim() || "newsletter_issues");
 
 const iso = (v: unknown): string | null => (v instanceof Timestamp ? v.toDate().toISOString() : null);
-
-/** Same rule as on the public site. */
-export function normalizeEmail(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const email = raw.trim().toLowerCase();
-  if (email.length > 254) return null;
-  return /^[^\s@<>()",;:\\[\]]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/.test(email) ? email : null;
-}
-
-export function subscriberId(email: string): string {
-  return createHash("sha256").update(email).digest("hex");
-}
-
-type SubscriberRow = Subscriber & { id: string; token: string | null; saved: boolean; createdAt: Timestamp | null };
-
-async function loadSubscribers(): Promise<SubscriberRow[]> {
-  const snap = await subscribersCol().get();
-  const rows = new Map<string, SubscriberRow>();
-  for (const d of snap.docs) {
-    const email = normalizeEmail(d.get("email"));
-    if (!email) continue;
-    const id = subscriberId(email);
-    const saved = d.id === id;
-    const known = rows.get(id);
-    if (known?.saved && !saved) continue;
-    const createdAt = d.get("createdAt") instanceof Timestamp ? (d.get("createdAt") as Timestamp) : null;
-    const token: unknown = d.get("token");
-    rows.set(id, {
-      id,
-      email,
-      saved,
-      createdAt,
-      since: iso(createdAt),
-      status: saved && d.get("status") === "unsubscribed" ? "unsubscribed" : "active",
-      token: saved && typeof token === "string" ? token : null,
-    });
-  }
-  return Array.from(rows.values()).sort((a, b) => (b.since ?? "").localeCompare(a.since ?? ""));
-}
-
-export async function listSubscribers(): Promise<Subscriber[]> {
-  return (await loadSubscribers()).map(({ email, status, since }) => ({ email, status, since }));
-}
-
-/** For someone who asks by phone or email to be taken off the list. */
-export async function unsubscribeByAdmin(raw: unknown): Promise<void> {
-  const email = normalizeEmail(raw);
-  const row = email && (await loadSubscribers()).find((s) => s.email === email);
-  if (!row) throw new NewsletterError("Adresa nu este în listă.", 404);
-  await subscribersCol().doc(row.id).set(
-    {
-      email: row.email,
-      status: "unsubscribed",
-      unsubscribedAt: FieldValue.serverTimestamp(),
-      ...(row.saved ? {} : { createdAt: row.createdAt, source: "website" }),
-    },
-    { merge: true },
-  );
-}
-
-/* ---------- Issues ---------- */
 
 function contentHash(c: IssueContent): string {
   return createHash("sha256").update(JSON.stringify([c.subject, c.body, c.posts])).digest("hex");
@@ -117,6 +55,20 @@ function content(d: DocumentSnapshot): IssueContent {
     body: String(d.get("body") ?? ""),
     posts: (d.get("posts") as NewsletterPost[] | undefined) ?? [],
   };
+}
+
+/** Issues from before lists existed have no audience: they were for everyone. */
+function audienceOf(d: DocumentSnapshot): Audience {
+  return { ...EVERYONE, ...(d.get("audience") as Partial<Audience> | undefined) };
+}
+
+function parseAudience(raw: unknown): Audience {
+  const { kind, listIds = [], personIds = [] } = (raw ?? {}) as Record<string, unknown>;
+  const known = kind === "all" || kind === "lists" || kind === "people";
+  if (!known || !Array.isArray(listIds) || !Array.isArray(personIds) || !listIds.every(isDocId) || !personIds.every(isPersonId)) {
+    throw new NewsletterError("Alege din nou cui trimiți.");
+  }
+  return { kind, listIds: Array.from(new Set(listIds)), personIds: Array.from(new Set(personIds)) };
 }
 
 async function progress(ref: DocumentReference): Promise<Progress> {
@@ -138,6 +90,9 @@ async function toIssue(d: DocumentSnapshot): Promise<Issue> {
   return {
     ...c,
     id: d.id,
+    name: String(d.get("name") ?? ""),
+    audience: audienceOf(d),
+    sentTo: status === "draft" ? null : String(d.get("sentTo") ?? audienceLabel(EVERYONE, [])),
     status,
     tested: d.get("testedHash") === contentHash(c),
     updatedAt: iso(d.get("updatedAt")),
@@ -148,13 +103,13 @@ async function toIssue(d: DocumentSnapshot): Promise<Issue> {
 }
 
 function issueRef(id: unknown): DocumentReference {
-  if (typeof id !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(id)) throw new NewsletterError("Newsletterul nu există.", 404);
+  if (!isDocId(id)) throw new NewsletterError("Campania nu există.", 404);
   return issuesCol().doc(id);
 }
 
 async function issueSnap(id: unknown): Promise<DocumentSnapshot> {
   const snap = await issueRef(id).get();
-  if (!snap.exists) throw new NewsletterError("Newsletterul nu există.", 404);
+  if (!snap.exists) throw new NewsletterError("Campania nu există.", 404);
   return snap;
 }
 
@@ -195,18 +150,24 @@ async function loadPosts(ids: unknown): Promise<NewsletterPost[]> {
   );
 }
 
-export async function saveDraft(input: { id?: unknown; subject?: unknown; body?: unknown; postIds?: unknown }): Promise<Issue> {
-  const subject = String(input.subject ?? "").replace(/\s+/g, " ").trim();
+type DraftInput = { id?: unknown; name?: unknown; subject?: unknown; body?: unknown; postIds?: unknown; audience?: unknown };
+
+export async function saveDraft(input: DraftInput): Promise<Issue> {
+  const subject = line(input.subject, 150, "Subiectul poate avea cel mult 150 de caractere.");
   const body = String(input.body ?? "").trim();
-  if (subject.length > 150) throw new NewsletterError("Subiectul poate avea cel mult 150 de caractere.");
+  // A page opened before names and recipients existed sends neither: what is saved then stays.
+  const extra = {
+    ...(input.name === undefined ? {} : { name: line(input.name, 100, "Numele poate avea cel mult 100 de caractere.") }),
+    ...(input.audience === undefined ? {} : { audience: parseAudience(input.audience) }),
+  };
   if (body.length > 20_000) throw new NewsletterError("Mesajul este prea lung.");
   const posts = await loadPosts(input.postIds);
   const ref = input.id ? issueRef(input.id) : issuesCol().doc();
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (input.id && !snap.exists) throw new NewsletterError("Newsletterul nu există.", 404);
-    if (snap.exists && snap.get("status") !== "draft") throw new NewsletterError("Newsletterul a fost deja trimis și nu mai poate fi schimbat.", 409);
-    tx.set(ref, { subject, body, posts, status: "draft", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    if (input.id && !snap.exists) throw new NewsletterError("Campania nu există.", 404);
+    if (snap.exists && snap.get("status") !== "draft") throw new NewsletterError("Campania a fost deja trimisă și nu mai poate fi schimbată.", 409);
+    tx.set(ref, { ...extra, subject, body, posts, status: "draft", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
   return toIssue(await ref.get());
 }
@@ -215,7 +176,7 @@ export async function deleteDraft(id: unknown): Promise<void> {
   const ref = issueRef(id);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (snap.exists && snap.get("status") !== "draft") throw new NewsletterError("Un newsletter trimis nu se poate șterge.", 409);
+    if (snap.exists && snap.get("status") !== "draft") throw new NewsletterError("O campanie trimisă nu se poate șterge.", 409);
     tx.delete(ref);
   });
 }
@@ -234,7 +195,7 @@ export async function sendTest(id: unknown, to: unknown, mailer: Mailer): Promis
   const email = normalizeEmail(to);
   if (!email) throw new NewsletterError("Scrie o adresă de e-mail corectă pentru test.");
   const snap = await issueSnap(id);
-  if (snap.get("status") !== "draft") throw new NewsletterError("Newsletterul a fost deja trimis.", 409);
+  if (snap.get("status") !== "draft") throw new NewsletterError("Campania a fost deja trimisă.", 409);
   const c = content(snap);
   assertComplete(c);
   const unsubscribe = `${SITE_URL}/api/newsletter/unsubscribe`;
@@ -248,50 +209,80 @@ export async function sendTest(id: unknown, to: unknown, mailer: Mailer): Promis
   return toIssue(await snap.ref.get());
 }
 
-const ALREADY_EXISTS = 6;
-const ignoreExisting = (e: { code?: number }) => {
-  if (e.code !== ALREADY_EXISTS) throw e;
-};
+/** Stands for exactly these people, so a confirmation can't be used for others, not even for the same number. */
+function recipientsKey(people: Person[]): string {
+  return createHash("sha256").update(people.map((p) => p.id).sort().join()).digest("hex");
+}
 
-/** Fixes the recipient list. Safe to repeat: existing recipients are never touched. */
-async function addRecipients(ref: DocumentReference, rows: SubscriberRow[]): Promise<void> {
+/** Exactly who the saved draft would go to now. Sending needs the `key` of this answer. */
+export async function confirmRecipients(id: unknown): Promise<{ key: string; recipients: Person[]; unsubscribed: Person[] }> {
+  const [snap, people, lists] = await Promise.all([issueSnap(id), loadPeople(), listLists()]);
+  const { recipients, unsubscribed } = resolveAudience(audienceOf(snap), people, lists);
+  return { key: recipientsKey(recipients), recipients: recipients.map(toPerson), unsubscribed: unsubscribed.map(toPerson) };
+}
+
+/** What happened to each person of a campaign that started. */
+export async function campaignResult(id: unknown): Promise<ResultRow[]> {
+  const [snap, people] = await Promise.all([issueRef(id).collection("recipients").get(), loadPeople()]);
+  const names = new Map(people.map((p) => [p.id, p.name]));
+  return snap.docs
+    .map((d) => ({ email: String(d.get("email")), name: names.get(d.id) ?? "", state: d.get("state") as RecipientState }))
+    .sort((a, b) => a.email.localeCompare(b.email));
+}
+
+const ALREADY_EXISTS = 6;
+
+/** Writes the confirmed people as recipients. Safe to repeat: existing recipients are never touched. */
+async function addRecipients(ref: DocumentReference, people: PersonRow[]): Promise<void> {
+  const snap = await ref.get();
+  if (snap.get("ready") === true) return;
+  // Starts from before `recipientIds` existed always went to everyone.
+  const ids = snap.get("recipientIds") as string[] | undefined;
+  const confirmed = new Set(ids ?? resolveAudience(EVERYONE, people, []).recipients.map((p) => p.id));
+  const rows = people.filter((p) => confirmed.has(p.id));
   for (let i = 0; i < rows.length; i += 50) {
     await Promise.all(
-      rows.slice(i, i + 50).map(async (s) => {
-        const doc = subscribersCol().doc(s.id);
-        if (!s.saved) {
-          await doc
-            .create({ email: s.email, status: "active", source: "website", createdAt: s.createdAt, token: randomBytes(24).toString("hex") })
-            .catch(ignoreExisting);
-        } else if (!s.token) {
-          await doc.update({ token: randomBytes(24).toString("hex") });
-        }
-        await ref.collection("recipients").doc(s.id).create({ email: s.email, state: "pending", attempts: 0 }).catch(ignoreExisting);
+      rows.slice(i, i + 50).map(async (p) => {
+        await ensureSaved(p);
+        await ref.collection("recipients").doc(p.id).create({ email: p.email, state: "pending", attempts: 0 }).catch((e: { code?: number }) => {
+          if (e.code !== ALREADY_EXISTS) throw e;
+        });
       }),
     );
   }
+  const total = (await ref.collection("recipients").count().get()).data().count;
+  await ref.update({ ready: true, total, recipientIds: FieldValue.delete() });
 }
 
-/** `expected` is the number shown in the confirmation, so nobody confirms one list and sends to another. */
-export async function startSending(id: unknown, expected: unknown): Promise<Issue> {
+/** `confirmed` is the key of the people shown in the confirmation. */
+export async function startSending(id: unknown, confirmed: unknown): Promise<Issue> {
   const ref = issueRef(id);
-  const rows = (await loadSubscribers()).filter((s) => s.status === "active");
+  const [people, lists] = await Promise.all([loadPeople(), listLists()]);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) throw new NewsletterError("Newsletterul nu există.", 404);
-    // A start that died before the list was complete can be repeated.
+    if (!snap.exists) throw new NewsletterError("Campania nu există.", 404);
+    // A start that died before every recipient was written can be repeated.
     if (snap.get("status") === "sending" && snap.get("ready") !== true) return;
-    if (snap.get("status") !== "draft") throw new NewsletterError("Newsletterul a fost deja trimis.", 409);
+    if (snap.get("status") !== "draft") throw new NewsletterError("Campania a fost deja trimisă.", 409);
     const c = content(snap);
     assertComplete(c);
     if (snap.get("testedHash") !== contentHash(c)) throw new NewsletterError("Trimite-ți întâi un test cu varianta finală.", 409);
-    if (rows.length === 0) throw new NewsletterError("Nu este niciun abonat.");
-    if (rows.length !== expected) throw new NewsletterError("Lista de abonați s-a schimbat între timp. Verifică numărul și confirmă din nou.", 409);
-    tx.update(ref, { status: "sending", ready: false, startedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    const audience = audienceOf(snap);
+    const { recipients } = resolveAudience(audience, people, lists);
+    if (recipients.length === 0) throw new NewsletterError("Nimeni nu ar primi campania. Alege cui trimiți.");
+    if (recipientsKey(recipients) !== confirmed) {
+      throw new NewsletterError("S-a schimbat cine primește campania. Verifică lista și confirmă din nou.", 409);
+    }
+    tx.update(ref, {
+      status: "sending",
+      ready: false,
+      recipientIds: recipients.map((p) => p.id),
+      sentTo: audienceLabel(audience, lists),
+      startedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
   });
-  await addRecipients(ref, rows);
-  const total = (await ref.collection("recipients").count().get()).data().count;
-  await ref.update({ ready: true, total });
+  await addRecipients(ref, people);
   return toIssue(await ref.get());
 }
 
@@ -333,7 +324,8 @@ export async function sendBatch(
 ): Promise<{ issue: Issue; stopped: string | null }> {
   const issue = await issueSnap(id);
   if (issue.get("status") === "sent") return { issue: await toIssue(issue), stopped: null };
-  if (issue.get("status") !== "sending" || issue.get("ready") !== true) throw new NewsletterError("Trimiterea nu a fost pornită.", 409);
+  if (issue.get("status") !== "sending") throw new NewsletterError("Trimiterea nu a fost pornită.", 409);
+  if (issue.get("ready") !== true) await addRecipients(issue.ref, await loadPeople());
 
   const c = content(issue);
   const until = Date.now() + budgetMs;
