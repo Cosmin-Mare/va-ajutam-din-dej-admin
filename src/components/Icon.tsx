@@ -6,6 +6,7 @@ type IconName =
   | "partners"
   | "facebook"
   | "form"
+  | "mail"
   | "plus"
   | "trash"
   | "edit"
@@ -58,6 +59,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M6 3.5h8l4 4v13H6v-17Z" />
       <path d="M14 3.5v4h4M9 12h6M9 15.5h6" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M4 7l8 6 8-6" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
