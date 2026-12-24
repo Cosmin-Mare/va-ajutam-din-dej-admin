@@ -44,6 +44,10 @@
   color: var(--vad-ink);
 }
 
+.body p + p {
+  margin-top: 0.6rem;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;

@@ -184,6 +184,15 @@ export async function adminUpdateForm230(
   return true;
 }
 
+/** Deletes the form with its PDF and signature. The copy in Google Drive stays. */
+export async function adminDeleteForm230(id: string): Promise<boolean> {
+  const ref = db().collection(form230Collection()).doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) return false;
+  await ref.delete();
+  return true;
+}
+
 export async function adminSetForm230Status(ids: string[], status: Form230Status): Promise<number> {
   const unique = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
   let n = 0;

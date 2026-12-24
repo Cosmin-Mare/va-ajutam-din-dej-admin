@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import AdminLayout from "@/components/AdminLayout";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import {
   FORM230_STATUS_LABEL,
   FORM230_STATUSES,
@@ -33,6 +34,7 @@ type Detail = {
   errorNote: string;
   createdAt: string;
   hasPdf: boolean;
+  driveFileId: string;
 };
 
 export default function Form230DetailPage() {
@@ -42,6 +44,8 @@ export default function Form230DetailPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -100,6 +104,24 @@ export default function Form230DetailPage() {
     }
   };
 
+  const remove = async () => {
+    if (!row) return;
+    setDeleting(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/form230/delete?id=${encodeURIComponent(row.id)}`, { method: "DELETE" });
+      if (!res.ok) {
+        const j = (await res.json()) as { message?: string };
+        throw new Error(j.message || "Ștergerea nu a reușit.");
+      }
+      await router.push("/form230");
+    } catch (e) {
+      setAsking(false);
+      setDeleting(false);
+      setError(e instanceof Error ? e.message : "Ștergerea nu a reușit.");
+    }
+  };
+
   const set = (patch: Partial<Detail>) => {
     setSaved(false);
     setRow((r) => (r ? { ...r, ...patch } : r));
@@ -147,6 +169,15 @@ export default function Form230DetailPage() {
                 PDF
               </a>
             ) : null}
+            <button
+              type="button"
+              className={`${ui.btn} ${ui.btnSecondary} ${ui.btnSm}`}
+              disabled={busy}
+              onClick={() => setAsking(true)}
+            >
+              <Icon name="trash" size={16} />
+              Șterge
+            </button>
             <button
               type="button"
               className={`${ui.btn} ${ui.btnPrimary} ${ui.btnSm}`}
@@ -288,6 +319,32 @@ export default function Form230DetailPage() {
               )}
             </aside>
           </div>
+
+          <ConfirmDialog
+            open={asking}
+            title="Ștergi formularul?"
+            body={
+              <>
+                <p>
+                  <strong>{fullName || "Fără nume"}</strong>, CNP terminat în {row.cnp.slice(-4)}, primit{" "}
+                  {new Date(row.createdAt).toLocaleString("ro-RO", { dateStyle: "medium", timeStyle: "short" })}.
+                </p>
+                {row.status === "inclus_in_borderou" || row.status === "depus_anaf" ? (
+                  <p>
+                    <strong>Atenție:</strong> are statusul „{FORM230_STATUS_LABEL[row.status]}”.
+                  </p>
+                ) : null}
+                <p>
+                  Se șterge definitiv, cu PDF și semnătură, și nu mai poate fi depus la ANAF.
+                  {row.driveFileId ? " Copia PDF din Google Drive rămâne acolo." : ""}
+                </p>
+              </>
+            }
+            confirmLabel="Șterge definitiv"
+            busy={deleting}
+            onConfirm={() => void remove()}
+            onClose={() => setAsking(false)}
+          />
         </>
       )}
     </AdminLayout>
