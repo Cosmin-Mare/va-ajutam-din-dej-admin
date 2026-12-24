@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import Icon from "@/components/Icon";
 import {
   FORM230_STATUS_LABEL,
@@ -32,7 +33,7 @@ async function downloadPost(url: string, body: object, fallbackName: string) {
   URL.revokeObjectURL(a.href);
 }
 
-type Busy = "xml" | "zip" | "excel" | "status" | null;
+type Busy = "xml" | "zip" | "excel" | "status" | "delete" | null;
 
 export default function Form230ListPage() {
   const defaultYear = form230TaxYear();
@@ -45,6 +46,7 @@ export default function Form230ListPage() {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [nrBorderou, setNrBorderou] = useState("1");
   const [busy, setBusy] = useState<Busy>(null);
+  const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,6 +95,30 @@ export default function Form230ListPage() {
   const none = selectedIds.length === 0;
   const n = selectedIds.length;
   const nLabel = n === 1 ? "1 formular" : `${n} formulare`;
+  const ticked = rows.filter((r) => selected[r.id]);
+  const inAnaf = ticked.filter((r) => r.status === "inclus_in_borderou" || r.status === "depus_anaf").length;
+
+  const remove = () =>
+    run(
+      "delete",
+      async () => {
+        try {
+          const res = await fetch("/api/form230/delete", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids: selectedIds }),
+          });
+          if (!res.ok) {
+            const j = (await res.json().catch(() => ({}))) as { message?: string };
+            throw new Error(j.message || "Ștergerea nu a reușit.");
+          }
+        } finally {
+          setAsking(false);
+        }
+        await load();
+      },
+      n === 1 ? "1 formular șters definitiv." : `${nLabel} șterse definitiv.`
+    );
 
   return (
     <AdminLayout title="Formular 230" bottomBar>
@@ -255,7 +281,7 @@ export default function Form230ListPage() {
       >
         <div className={styles.bulkCount} role="status">
           {none ? (
-            "Bifează formulare din tabel pentru export"
+            "Bifează formulare din tabel pentru export sau ștergere"
           ) : (
             <>
               <strong>{nLabel}</strong> selectate
@@ -367,8 +393,52 @@ export default function Form230ListPage() {
               ))}
             </select>
           </div>
+
+          <div className={styles.bulkGroup}>
+            <button
+              type="button"
+              className={`${ui.btn} ${ui.btnSm} ${styles.darkBtn}`}
+              disabled={busy != null || none}
+              onClick={() => setAsking(true)}
+            >
+              <Icon name="trash" size={16} />
+              Șterge
+            </button>
+          </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={asking}
+        title={n === 1 ? "Ștergi formularul?" : `Ștergi ${nLabel}?`}
+        body={
+          <>
+            <ul className={styles.deleteList}>
+              {ticked.map((r) => (
+                <li key={r.id}>
+                  <strong>{`${r.nume} ${r.prenume}`.trim() || "Fără nume"}</strong>, CNP terminat în{" "}
+                  {r.cnpMasked.slice(-4)}, primit{" "}
+                  {new Date(r.createdAt).toLocaleString("ro-RO", { dateStyle: "medium", timeStyle: "short" })}
+                </li>
+              ))}
+            </ul>
+            {inAnaf > 0 ? (
+              <p>
+                <strong>Atenție:</strong> {inAnaf === 1 ? "unul este deja inclus" : `${inAnaf} sunt deja incluse`} în
+                borderou sau {inAnaf === 1 ? "depus" : "depuse"} la ANAF.
+              </p>
+            ) : null}
+            <p>
+              Se {n === 1 ? "șterge" : "șterg"} definitiv, cu PDF și semnătură, și nu mai{" "}
+              {n === 1 ? "poate fi depus" : "pot fi depuse"} la ANAF. Copiile PDF din Google Drive rămân acolo.
+            </p>
+          </>
+        }
+        confirmLabel="Șterge definitiv"
+        busy={busy === "delete"}
+        onConfirm={() => void remove()}
+        onClose={() => setAsking(false)}
+      />
     </AdminLayout>
   );
 }

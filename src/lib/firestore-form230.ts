@@ -193,6 +193,17 @@ export async function adminDeleteForm230(id: string): Promise<boolean> {
   return true;
 }
 
+/** Deletes the ticked forms; the ones already gone are skipped. */
+export async function adminDeleteForm230Many(ids: string[]): Promise<void> {
+  const unique = Array.from(new Set(ids));
+  const batchSize = 400;
+  for (let i = 0; i < unique.length; i += batchSize) {
+    const batch = db().batch();
+    for (const id of unique.slice(i, i + batchSize)) batch.delete(db().collection(form230Collection()).doc(id));
+    await batch.commit();
+  }
+}
+
 export async function adminSetForm230Status(ids: string[], status: Form230Status): Promise<number> {
   const unique = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
   let n = 0;

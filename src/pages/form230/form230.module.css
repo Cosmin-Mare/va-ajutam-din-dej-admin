@@ -322,6 +322,21 @@
   background: rgba(255, 255, 255, 0.18);
 }
 
+.deleteList {
+  max-height: 40vh;
+  margin: 0;
+  padding-left: 1.1rem;
+  overflow-y: auto;
+}
+
+.deleteList li + li {
+  margin-top: 0.35rem;
+}
+
+.deleteList + p {
+  margin-top: 0.6rem;
+}
+
 /* Detail page */
 
 .detailBar {
