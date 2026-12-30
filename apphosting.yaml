@@ -22,9 +22,9 @@ env:
   - variable: FACEBOOK_PAGE_ACCESS_TOKEN
     secret: FACEBOOK_PAGE_ACCESS_TOKEN
     availability: [RUNTIME]
-  # Missing until the mailbox's app password is stored:
+  # App password of the newsletter mailbox. To replace it:
   #   firebase apphosting:secrets:set NEWSLETTER_SMTP_PASSWORD
-  # Then uncomment these lines and publish again. Without it the newsletter cannot be sent; everything else works.
-  # - variable: NEWSLETTER_SMTP_PASSWORD
-  #   secret: NEWSLETTER_SMTP_PASSWORD
-  #   availability: [RUNTIME]
+  # and publish again. Without it the newsletter cannot be sent.
+  - variable: NEWSLETTER_SMTP_PASSWORD
+    secret: NEWSLETTER_SMTP_PASSWORD
+    availability: [RUNTIME]
