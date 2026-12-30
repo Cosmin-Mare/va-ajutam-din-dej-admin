@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "firebase-migration": false } }
+  "git": { "deploymentEnabled": false }
 }
