@@ -1,0 +1,30 @@
+# Firebase App Hosting: https://firebase.google.com/docs/app-hosting/configure
+runConfig:
+  minInstances: 0
+  maxInstances: 2
+  concurrency: 40
+  cpu: 1
+  # room for photo uploads and the spreadsheet and XML exports
+  memoryMiB: 1024
+
+# FACEBOOK_PAGE_ID and NEWSLETTER_SMTP_USER are kept on the backend itself
+# (Firebase console > App Hosting > vaajutam-admin > Settings), not in this file.
+env:
+  - variable: ADMIN_USERNAME
+    secret: ADMIN_USERNAME
+    availability: [RUNTIME]
+  - variable: ADMIN_PASSWORD
+    secret: ADMIN_PASSWORD
+    availability: [RUNTIME]
+  - variable: ADMIN_SESSION_SECRET
+    secret: ADMIN_SESSION_SECRET
+    availability: [RUNTIME]
+  - variable: FACEBOOK_PAGE_ACCESS_TOKEN
+    secret: FACEBOOK_PAGE_ACCESS_TOKEN
+    availability: [RUNTIME]
+  # Missing until the mailbox's app password is stored:
+  #   firebase apphosting:secrets:set NEWSLETTER_SMTP_PASSWORD
+  # Then uncomment these lines and publish again. Without it the newsletter cannot be sent; everything else works.
+  # - variable: NEWSLETTER_SMTP_PASSWORD
+  #   secret: NEWSLETTER_SMTP_PASSWORD
+  #   availability: [RUNTIME]
